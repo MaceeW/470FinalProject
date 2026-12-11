@@ -1649,6 +1649,17 @@ function renderComparison() {
   const diffPts = `${diffShare >= 0 ? "+" : ""}${diffShare.toFixed(1)} pts`;
   const diffEntStr = `${diffEntries >= 0 ? "+" : ""}${formatNumber(diffEntries)}`;
   const diffSpStr = `${diffSports >= 0 ? "+" : ""}${diffSports}`;
+  const diffNatStr = `${diffNations >= 0 ? "+" : ""}${diffNations}`;
+
+  if (elements.deltaShare) elements.deltaShare.textContent = diffPts;
+  if (elements.deltaShareSub) elements.deltaShareSub.textContent = `${shareA.toFixed(1)}% → ${shareB.toFixed(1)}%`;
+  if (elements.deltaEntries) elements.deltaEntries.textContent = diffEntStr;
+  if (elements.deltaEntriesSub) elements.deltaEntriesSub.textContent = `${formatNumber(gameA.entries.F)} → ${formatNumber(gameB.entries.F)}`;
+  if (elements.deltaSports) elements.deltaSports.textContent = diffSpStr;
+  if (elements.deltaSportsSub) elements.deltaSportsSub.textContent = `${sportsA_F} → ${sportsB_F} sports`;
+  if (elements.deltaNations) elements.deltaNations.textContent = diffNatStr;
+  if (elements.deltaNationsSub) elements.deltaNationsSub.textContent = `${nationsA_F} → ${nationsB_F} nations`;
+
   if (elements.deltaHeadline) {
     elements.deltaHeadline.textContent = gameA.year === gameB.year
       ? `${gameA.city} ${gameA.year}: ${shareA.toFixed(1)}% of athlete entries were women`
@@ -1656,10 +1667,10 @@ function renderComparison() {
   }
   if (elements.deltaNarrative) {
     if (gameA.year === gameB.year) {
-      elements.deltaNarrative.textContent = `Baseline view with ${formatNumber(gameA.entries.F)} women’s entries across ${sportsA_F} sports (${nationsA_F} medal-winning nations). Select a second year to see full differences below.`;
+      elements.deltaNarrative.textContent = `Baseline view with ${formatNumber(gameA.entries.F)} women’s entries across ${sportsA_F} sports (${nationsA_F} medal-winning nations). Select a second year to contrast changes over time.`;
     } else {
       const shareVerb = diffShare >= 0 ? "rose" : "shifted";
-      elements.deltaNarrative.textContent = `Women’s entry share ${shareVerb} from ${shareA.toFixed(1)}% to ${shareB.toFixed(1)}% (${diffPts}), with ${diffEntStr} athlete entries (${formatNumber(gameA.entries.F)} → ${formatNumber(gameB.entries.F)}), ${diffSpStr} women’s sports (${sportsA_F} → ${sportsB_F}), and ${nationsA_F} → ${nationsB_F} nations earning women’s medals. Full breakdown in the Scoreboard below.`;
+      elements.deltaNarrative.textContent = `Women’s entry share ${shareVerb} from ${shareA.toFixed(1)}% to ${shareB.toFixed(1)}% across ${sportsB_F} contested sports. See the key gains on the right and the full breakdown in the Scoreboard below.`;
     }
   }
 
@@ -1696,7 +1707,7 @@ function togglePlayback() {
   if (elements.playIcon) elements.playIcon.textContent = "Ⅱ";
   playbackTimer = window.setInterval(() => {
     selectEdition((currentYearIndex + 1) % seasonEditions.length);
-  }, 1100);
+  }, 3000);
 }
 
 function setPressedButton(button, selector) {
