@@ -3,10 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>The Olympic Field · Women in the Games</title>
-  <meta name="description" content="Explore women’s Olympic participation, sports access, and medals across every Olympic year in the athlete-events dataset, from 1896 to 2016.">
-  <link rel="stylesheet" href="styles.css?v=18">
-  <script src="script.js?v=18" defer></script>
+  <title>Beyond the Finish Line · Women in the Summer Olympics</title>
+  <meta name="description" content="Explore women’s Olympic participation, sports access, national leadership, and medalist ages from 1896 to 2016.">
+  <link rel="icon" type="image/png" sizes="128x128" href="images/favicon.png">
+  <link rel="icon" type="image/svg+xml" href="images/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=27">
+  <script src="data/olympics_data.js?v=27" defer></script>
+  <script src="script.js?v=27" defer></script>
 </head>
 <body class="dashboard-body">
 
@@ -17,7 +23,6 @@
 
   <!-- SUBHEADER / NAVIGATION BAR -->
   <nav class="dashboard-nav" aria-label="Dashboard controls">
-
     <div class="nav-center">
       <div class="rings rings-header" aria-hidden="true">
         <i></i><i></i><i></i><i></i><i></i>
@@ -43,27 +48,66 @@
     <aside class="dashboard-col-left" aria-label="Selected Olympic year overview">
       <div class="dashboard-card hub-card">
 
-      <button class="play-button" id="playButton" type="button" aria-pressed="false" aria-label="Play Olympic timeline">
-        <span class="play-icon" aria-hidden="true">▶</span><span id="playLabel">Play timeline</span>
-      </button>
+        <div class="hub-header">
+          <p class="hub-kicker" id="selectedSeason">Summer Olympic Games</p>
+          <div class="hub-title-row">
+            <h1 class="hub-year" id="selectedYear">1896</h1>
+            <p class="hub-city" id="selectedCity">Athens · Greece</p>
+          </div>
+        </div>
 
-      <!-- TIMELINE SCRUBBER -->
+        <div class="hub-stat-primary" title="Share of all Summer athlete-event entries that were women in the selected edition">
+          <strong id="womenShare">—</strong>
+          <span>of athlete-event entries were women</span>
+        </div>
+
+        <div class="hub-metrics-grid">
+          <div class="metric-box" title="Total female athlete-event competitor records">
+            <span class="metric-label">Women's Entries</span>
+            <strong id="womenEntries" class="metric-val women">—</strong>
+          </div>
+          <div class="metric-box" title="Total male athlete-event competitor records">
+            <span class="metric-label">Men's Entries</span>
+            <strong id="menEntries" class="metric-val men">—</strong>
+          </div>
+          <div class="metric-box" title="Summer sports with at least one female competitor">
+            <span class="metric-label">Women's Sports</span>
+            <strong id="womenSports" class="metric-val women">—</strong>
+          </div>
+          <div class="metric-box" title="Summer sports with at least one male competitor">
+            <span class="metric-label">Men's Sports</span>
+            <strong id="menSports" class="metric-val men">—</strong>
+          </div>
+        </div>
+
+        <!-- TIMELINE SCRUBBER & PLAYBACK -->
         <div class="hub-scrubber-block">
           <div class="scrubber-header">
             <span class="scrubber-label">Timeline Scrubber</span>
-            <output id="editionPosition" for="editionRange">Year 1 of 29</output>
+            <output id="editionPosition" for="editionRange">Edition 1 of 29</output>
           </div>
-          <input id="editionRange" type="range" min="0" max="0" value="0" step="1" aria-label="Scrub through Olympic years">
+          <input id="editionRange" type="range" min="0" max="0" value="0" step="1" aria-label="Scrub through Olympic years" title="Drag to inspect any Summer Olympic year from 1896 to 2016">
           <div class="range-ends">
             <span id="firstEditionLabel">1896</span>
             <span id="lastEditionLabel">2016</span>
           </div>
+          <div class="playback-row">
+            <button class="play-button" id="playButton" type="button" aria-pressed="false" aria-label="Play Olympic timeline" title="Auto-advance through all 29 Olympic editions">
+              <span class="play-icon" aria-hidden="true">▶</span><span id="playLabel">Play timeline</span>
+            </button>
+          </div>
         </div>
 
-      <!-- MILESTONE RAIL CHIPS -->
+        <!-- TURNING POINTS STEPPER -->
         <div class="milestone-block">
-          <p class="hub-subkicker">Turning Points</p>
-          <div class="milestone-rail" id="milestoneRail" aria-label="Historical milestones"></div>
+          <div class="milestone-header-row">
+            <label class="hub-subkicker" for="milestoneSelect">Turning Points</label>
+            <div class="milestone-step-btns">
+              <button type="button" class="step-btn" id="prevMilestoneBtn" aria-label="Previous turning point" title="Jump to previous historical milestone">‹ Prev</button>
+              <button type="button" class="step-btn" id="nextMilestoneBtn" aria-label="Next turning point" title="Jump to next historical milestone">Next ›</button>
+            </div>
+          </div>
+          <select id="milestoneSelect" class="milestone-select" aria-label="Jump to a historical turning point" title="Jump directly to a key milestone year"></select>
         </div>
 
         <!-- HISTORICAL CONTEXT -->
@@ -76,38 +120,7 @@
           </div>
         </article>
 
-        <div class="hub-header">
-          <div class="rings rings-hub" aria-hidden="true">
-            <i></i><i></i><i></i><i></i><i></i>
-          </div>
-          <p class="hub-kicker" id="selectedSeason">Summer Olympic Games</p>
-          <h1 class="hub-year" id="selectedYear">1896</h1>
-          <p class="hub-city" id="selectedCity">Athens · Greece</p>
-        </div>
-        
-        <div class="hub-stat-primary">
-          <strong id="womenShare">—</strong>
-          <span>of medals won were by women</span>
-        </div>
-
-        <div class="hub-metrics-grid">
-          <div class="metric-box">
-            <span class="metric-label">Women's Medals Won</span>
-            <strong id="womenEntries" class="metric-val women">—</strong>
-          </div>
-          <div class="metric-box">
-            <span class="metric-label">Men's Medals Won</span>
-            <strong id="menEntries" class="metric-val men">—</strong>
-          </div>
-          <div class="metric-box">
-            <span class="metric-label">Women's Sports</span>
-            <strong id="womenSports" class="metric-val women">—</strong>
-          </div>
-          <div class="metric-box">
-            <span class="metric-label">Men's Sports</span>
-            <strong id="menSports" class="metric-val men">—</strong>
-          </div>
-        </div>
+        <p class="hub-metrics-note">Entries count all competitors; charts on the right analyze Gold/Silver/Bronze medalist records.</p>
 
       </div>
     </aside>
@@ -115,18 +128,42 @@
     <!-- RIGHT DASHBOARD GRID -->
     <div class="dashboard-col-right">
 
+      <!-- COMPACT INTERACTIVE GUIDE (collapsed by default) -->
+      <details class="usage-guide">
+        <summary class="usage-guide-summary">
+          <span class="guide-title-text"><strong>Interactive tips:</strong> Scrub any year, click a sport tile to filter all charts, toggle Nations view, or hover any point for athlete details.</span>
+          <span class="guide-toggle-hint">Show guide ▾</span>
+        </summary>
+        <div class="usage-guide-grid">
+          <div class="guide-step"><strong>1. Pick an Era</strong><span>Drag the timeline slider, press Play, or pick a Turning Point on the left.</span></div>
+          <div class="guide-step"><strong>2. Filter by Sport</strong><span>Click any active tile in <em>Sports Events</em> to filter Tapestry, Swarm, and Nations.</span></div>
+          <div class="guide-step"><strong>3. Inspect Details</strong><span>Hover any tile, square, or Swarm dot for athlete details, or switch to <em>Year Comparison</em>.</span></div>
+        </div>
+      </details>
+
       <!-- TOP ROW: SPORTS EVENTS & MEDAL TAPESTRY -->
       <section class="dashboard-card card-sports" aria-labelledby="sports-heading">
         <div class="card-toolbar">
           <div>
             <h2 class="card-title" id="sports-heading">Sports Events</h2>
+            <p class="card-subtitle">Click an active sport tile to filter all charts · <strong>New</strong> = women’s debut</p>
           </div>
-          <div class="legend" aria-label="Sports grid legend">
-            <span><i class="legend-dot women"></i> Women</span>
-            <span><i class="legend-dot men"></i> Men</span>
-            <span><i class="legend-dot both"></i> Shared</span>
-            <span><i class="legend-dot inactive"></i> Inactive</span>
+          <div class="card-toolbar-actions">
+            <div class="scope-switch" role="group" aria-label="Show active or all sports">
+              <button type="button" class="filter-button active" data-sport-visibility="active" aria-pressed="true" title="Show only sports contested in this year">Active</button>
+              <button type="button" class="filter-button" data-sport-visibility="all" aria-pressed="false" title="Show all 52 historical Summer sports">All 52</button>
+            </div>
           </div>
+        </div>
+        <div class="legend legend-inline" aria-label="Sports grid legend">
+          <span><i class="legend-dot women"></i> Women only</span>
+          <span><i class="legend-dot men"></i> Men only</span>
+          <span><i class="legend-dot both"></i> Shared</span>
+          <span><i class="legend-dot inactive"></i> Inactive</span>
+        </div>
+        <div class="sport-filter-bar" id="sportFilterBar" hidden>
+          <span id="sportFilterLabel">Filtered by sport</span>
+          <button type="button" class="clear-sport-btn" id="clearSportFilterBtn">Clear filter ✕</button>
         </div>
         <div class="sport-grid" id="sportGrid" aria-live="polite" aria-label="Sports on the program"></div>
         <p class="card-footnote" id="programTitle">Sports on the field</p>
@@ -135,42 +172,41 @@
       <section class="dashboard-card card-tapestry" aria-labelledby="tapestry-heading">
         <div class="card-toolbar">
           <div>
-            <span id="tapestryEdition">1896</span></p>
+            <p class="card-kicker"><span id="tapestryEdition">1896</span></p>
             <h2 class="card-title" id="tapestry-heading">Medal Tapestry</h2>
+            <p class="card-subtitle">Toggle below to highlight women’s medals and fade men’s</p>
           </div>
           <div class="card-toolbar-actions">
             <div class="scope-switch" role="group" aria-label="Choose tapestry time span">
-              <button type="button" class="filter-button active" data-chart-scope="tapestry" data-scope="edition" aria-pressed="true">Selected</button>
-              <button type="button" class="filter-button" data-chart-scope="tapestry" data-scope="all" aria-pressed="false">All years</button>
-            </div>
-            <div class="medal-legend" aria-label="Medal types">
-              <span>🥇</span><span>🥈</span><span>🥉</span>
+              <button type="button" class="filter-button active" data-chart-scope="tapestry" data-scope="edition" aria-pressed="true" title="Show medals for the selected year">Selected</button>
+              <button type="button" class="filter-button" data-chart-scope="tapestry" data-scope="all" aria-pressed="false" title="Aggregate medals across all 29 Summer editions">All years</button>
             </div>
           </div>
         </div>
         <div class="tapestry-controls-row">
-          <label class="switch-control">
+          <div class="tapestry-summary-pills" id="tapestrySummaryPills" aria-label="Medal summary counts"></div>
+          <label class="switch-control" title="Highlight female medalists and dim male medalists">
             <input id="womenProgressToggle" type="checkbox">
             <span class="switch-track" aria-hidden="true"></span>
-            <span>Highlight Women’s Medals</span>
+            <span>Highlight Women</span>
           </label>
         </div>
-        <div class="tapestry-grid" id="tapestryGrid" aria-label="Each square is one medal won"></div>
-        <p class="card-footnote" id="tapestryNote">Each square represents one medal won.</p>
+        <div class="tapestry-grid" id="tapestryGrid" aria-label="Scaled waffle chart of medals won"></div>
+        <p class="card-footnote" id="tapestryNote">Each square represents one medalist record.</p>
       </section>
 
       <!-- ROW 2: SWARM (Full width across right column) -->
       <section class="dashboard-card card-swarm" aria-labelledby="swarm-heading">
         <div class="card-toolbar">
           <div>
-            <span id="swarmEdition">1896</span></p>
-            <h2 class="card-title" id="swarm-heading">Swarm</h2>
-            <p class="card-subtitle" id="swarmChartTitle">Who wins, and at what age?</p>
+            <p class="card-kicker"><span id="swarmEdition">1896</span></p>
+            <h2 class="card-title" id="swarm-heading">Age Distribution Swarm</h2>
+            <p class="card-subtitle" id="swarmChartTitle">Men above axis, women below · Hover any dot for athlete &amp; event details</p>
           </div>
           <div class="card-toolbar-actions">
             <div class="scope-switch" role="group" aria-label="Choose swarm time span">
-              <button type="button" class="filter-button active" data-chart-scope="swarm" data-scope="edition" aria-pressed="true">Selected</button>
-              <button type="button" class="filter-button" data-chart-scope="swarm" data-scope="all" aria-pressed="false">All years</button>
+              <button type="button" class="filter-button active" data-chart-scope="swarm" data-scope="edition" aria-pressed="true" title="Show medalist ages for the selected year">Selected</button>
+              <button type="button" class="filter-button" data-chart-scope="swarm" data-scope="all" aria-pressed="false" title="Show sampled all-time medalist ages (1896–2016)">All years</button>
             </div>
             <div class="medal-legend" id="swarmLegend" aria-label="Medal types">
               <span><i>🥇</i> Gold</span><span><i>🥈</i> Silver</span><span><i>🥉</i> Bronze</span>
@@ -181,50 +217,33 @@
         <p class="card-footnote" id="swarmNote">Dots build outward from the central age axis.</p>
       </section>
 
-      <!-- ROW 4: CARTOGRAM & DATA TABLE (Side by side) -->
-      <section class="dashboard-card card-cartogram" aria-labelledby="cartogram-heading">
+      <!-- ROW 3: UNIFIED LEADING NATIONS CARD (Bar Table | Country Tiles) -->
+      <section class="dashboard-card card-nations" aria-labelledby="nations-heading">
         <div class="card-toolbar">
           <div>
-            <span id="cartogramEdition">1896</span></p>
-            <h2 class="card-title" id="cartogram-heading">Cartogram</h2>
-            <span class="card-hint" id="cartogramMeasure">All medals won</span>
+            <p class="card-kicker"><span id="nationsEdition">1896</span></p>
+            <h2 class="card-title" id="nations-heading">Leading Nations</h2>
+            <p class="card-subtitle" id="nationsSubtitle">Filter by gender or switch between Top-10 Medal Bars and proportional Country Tiles</p>
           </div>
           <div class="card-toolbar-actions">
-            <div class="gender-filter" role="group" aria-label="Choose medals gender">
-              <button type="button" class="filter-button active" data-map-gender="all" aria-pressed="true">All</button>
-              <button type="button" class="filter-button" data-map-gender="F" aria-pressed="false">Women</button>
-              <button type="button" class="filter-button" data-map-gender="M" aria-pressed="false">Men</button>
+            <div class="scope-switch" role="group" aria-label="Choose nations layout">
+              <button type="button" class="filter-button active" data-nations-view="bars" aria-pressed="true" title="Show top 10 countries with Gold/Silver/Bronze breakdown bars">Medal Bars</button>
+              <button type="button" class="filter-button" data-nations-view="tiles" aria-pressed="false" title="Show proportional country tiles sized by total medals">Country Tiles</button>
             </div>
-            <div class="scope-switch" role="group" aria-label="Choose cartogram time span">
-              <button type="button" class="filter-button active" data-chart-scope="cartogram" data-scope="edition" aria-pressed="true">Selected</button>
-              <button type="button" class="filter-button" data-chart-scope="cartogram" data-scope="all" aria-pressed="false">All years</button>
+            <div class="gender-filter" role="group" aria-label="Filter nations by gender">
+              <button type="button" class="filter-button active" data-nations-gender="all" aria-pressed="true">All</button>
+              <button type="button" class="filter-button" data-nations-gender="F" aria-pressed="false">Women</button>
+              <button type="button" class="filter-button" data-nations-gender="M" aria-pressed="false">Men</button>
             </div>
-          </div>
-        </div>
-        <div class="cartogram-grid" id="cartogramGrid" aria-label="Country tiles sized by medals"></div>
-        <p class="card-footnote">Tile sizes reflect medals won.</p>
-      </section>
-
-      <section class="dashboard-card card-table" aria-labelledby="table-heading">
-        <div class="card-toolbar">
-          <div>
-            <h2 class="card-title" id="table-heading">Data Table</h2>
-            <p class="card-subtitle" id="medalHeading">Athens 1896</p>
-          </div>
-          <div class="card-toolbar-actions">
-            <div class="gender-filter" role="group" aria-label="Filter medal table by gender">
-              <button type="button" class="filter-button active" data-medal-gender="all" aria-pressed="true">All</button>
-              <button type="button" class="filter-button" data-medal-gender="F" aria-pressed="false">Women</button>
-              <button type="button" class="filter-button" data-medal-gender="M" aria-pressed="false">Men</button>
-            </div>
-            <div class="scope-switch" role="group" aria-label="Choose medal table time span">
-              <button type="button" class="filter-button active" data-medal-scope="edition" aria-pressed="true">Selected</button>
-              <button type="button" class="filter-button" data-medal-scope="all" aria-pressed="false">All years</button>
+            <div class="scope-switch" role="group" aria-label="Choose nations time span">
+              <button type="button" class="filter-button active" data-chart-scope="nations" data-scope="edition" aria-pressed="true">Selected</button>
+              <button type="button" class="filter-button" data-chart-scope="nations" data-scope="all" aria-pressed="false">All years</button>
             </div>
           </div>
         </div>
         <div class="medal-chart" id="medalChart" aria-live="polite"></div>
-        <p class="card-footnote">Counts are medals won.</p>
+        <div class="cartogram-grid" id="cartogramGrid" aria-label="Country tiles sized by medals" hidden></div>
+        <p class="card-footnote" id="nationsFootnote">Counts reflect Gold, Silver, and Bronze medalist records (team sports count per athlete).</p>
       </section>
 
     </div>

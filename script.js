@@ -86,19 +86,24 @@ const elements = {
   tapestryGrid: document.getElementById("tapestryGrid"),
   tapestryEdition: document.getElementById("tapestryEdition"),
   tapestryNote: document.getElementById("tapestryNote"),
+  tapestrySummaryPills: document.getElementById("tapestrySummaryPills"),
   womenProgressToggle: document.getElementById("womenProgressToggle"),
-  flameChart: document.getElementById("flameChart"),
-  flameHeading: document.getElementById("flameHeading"),
+  milestoneSelect: document.getElementById("milestoneSelect"),
+  prevMilestoneBtn: document.getElementById("prevMilestoneBtn"),
+  nextMilestoneBtn: document.getElementById("nextMilestoneBtn"),
+  sportFilterBar: document.getElementById("sportFilterBar"),
+  sportFilterLabel: document.getElementById("sportFilterLabel"),
+  clearSportFilterBtn: document.getElementById("clearSportFilterBtn"),
   alluvialChart: document.getElementById("alluvialChart"),
   swarmChart: document.getElementById("swarmChart"),
   swarmEdition: document.getElementById("swarmEdition"),
   swarmChartTitle: document.getElementById("swarmChartTitle"),
   swarmLegend: document.getElementById("swarmLegend"),
   swarmNote: document.getElementById("swarmNote"),
+  nationsEdition: document.getElementById("nationsEdition"),
+  nationsSubtitle: document.getElementById("nationsSubtitle"),
+  nationsFootnote: document.getElementById("nationsFootnote"),
   cartogramGrid: document.getElementById("cartogramGrid"),
-  cartogramEdition: document.getElementById("cartogramEdition"),
-  cartogramMeasure: document.getElementById("cartogramMeasure"),
-  medalHeading: document.getElementById("medalHeading"),
   medalChart: document.getElementById("medalChart"),
   tooltip: document.getElementById("tooltip"),
 
@@ -125,10 +130,10 @@ const elements = {
   deltaNationsSub: document.getElementById("deltaNationsSub"),
 
   // Comparison Visualizations
-  compareFlameA: document.getElementById("compareFlameA"),
-  compareFlameB: document.getElementById("compareFlameB"),
-  compareFlameTitleA: document.getElementById("compareFlameTitleA"),
-  compareFlameTitleB: document.getElementById("compareFlameTitleB"),
+  compareSportsDiffSubtitle: document.getElementById("compareSportsDiffSubtitle"),
+  compareSportsDiffBody: document.getElementById("compareSportsDiffBody"),
+  compareSportSelect: document.getElementById("compareSportSelect"),
+  compareClearSportBtn: document.getElementById("compareClearSportBtn"),
   compareTapestryA: document.getElementById("compareTapestryA"),
   compareTapestryB: document.getElementById("compareTapestryB"),
   compareTapestryTitleA: document.getElementById("compareTapestryTitleA"),
@@ -136,6 +141,7 @@ const elements = {
   compareTapestryNoteA: document.getElementById("compareTapestryNoteA"),
   compareTapestryNoteB: document.getElementById("compareTapestryNoteB"),
   compareTapestryToggle: document.getElementById("compareTapestryToggle"),
+  compareSwarmSubtitle: document.getElementById("compareSwarmSubtitle"),
   compareSwarmA: document.getElementById("compareSwarmA"),
   compareSwarmB: document.getElementById("compareSwarmB"),
   compareSwarmTitleA: document.getElementById("compareSwarmTitleA"),
@@ -150,11 +156,11 @@ let currentYearIndex = 0;
 let currentSeason = "Summer";
 let seasonEditions = [];
 let tapestryWomenFocused = false;
-let flameGender = "all";
-let cartogramGender = "all";
-let medalGender = "all";
-let medalScope = "edition";
-const chartScopes = { tapestry: "edition", flame: "edition", swarm: "edition", cartogram: "edition" };
+let selectedSport = null;
+let sportVisibility = "active";
+let nationsView = "bars";
+let nationsGender = "all";
+const chartScopes = { tapestry: "edition", swarm: "edition", nations: "edition" };
 let playbackTimer = null;
 let tooltipTarget = null;
 
@@ -165,7 +171,8 @@ let compareYearA = (function() {
 let compareYearB = (function() {
   try { return Number(localStorage.getItem("compareYearB")) || 2016; } catch (e) { return 2016; }
 })();
-let compareFlameGender = "all";
+let compareSelectedSport = "all";
+let compareShowShared = false;
 let compareTapestryHighlight = true;
 
 const sportIcons = {
@@ -344,7 +351,15 @@ function readDataset(csvText) {
     });
   });
   const sports = Array.from(allSports).sort((a, b) => a.localeCompare(b));
-  return { games, editions, sports, allYears, recordCount };
+  const sportFirstWomenYear = new Map();
+  editions.forEach((game) => {
+    game.sports.forEach((counts, sport) => {
+      if (counts.F > 0 && !sportFirstWomenYear.has(sport)) {
+        sportFirstWomenYear.set(sport, game.year);
+      }
+    });
+  });
+  return { games, editions, sports, allYears, sportFirstWomenYear, recordCount };
 }
 
 function formatNumber(value) {
@@ -372,7 +387,29 @@ function getGenderName(gender) {
   return "all";
 }
 
-function getCountryMedals(game, gender) {
+function getFilteredMedals(data, sportFilter) {
+  const medals = (data && data.medals) ? data.medals : [];
+  if (!sportFilter || sportFilter === "all") return medals;
+  return medals.filter((entry) => entry.sport === sportFilter);
+}
+
+function getCountryMedals(game, gender, sportFilter) {
+  if (sportFilter && sportFilter !== "all") {
+    const map = new Map();
+    getFilteredMedals(game, sportFilter).forEach((entry) => {
+      if (gender !== "all" && entry.sex !== gender) return;
+      if (!map.has(entry.country)) {
+        map.set(entry.country, { Gold: 0, Silver: 0, Bronze: 0 });
+      }
+      map.get(entry.country)[entry.medal] += 1;
+    });
+    return Array.from(map, ([country, totals]) => ({
+      country,
+      totals,
+      total: medalTypes.reduce((sum, type) => sum + totals[type.key], 0)
+    })).filter((item) => item.total > 0)
+      .sort((a, b) => b.total - a.total || a.country.localeCompare(b.country));
+  }
   return Array.from(game.countries, ([country, medals]) => {
     const totals = gender === "all" ? {
       Gold: medals.F.Gold + medals.M.Gold,
@@ -480,39 +517,41 @@ function changeSeason(season, targetYear) {
 }
 
 function renderMilestones() {
-  const rail = document.getElementById("milestoneRail");
-  if (!rail) return;
-  rail.replaceChildren();
+  if (!elements.milestoneSelect) return;
+  elements.milestoneSelect.replaceChildren();
   historicalMilestones.forEach((milestone) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "milestone-chip";
-    button.dataset.year = String(milestone.year);
-    button.innerHTML = `<strong>${milestone.year}</strong><span>${milestone.title.split(":").slice(1).join(":").trim()}</span>`;
-    button.addEventListener("click", () => {
-      changeSeason("Summer", milestone.year);
-      document.getElementById("participation").scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-    rail.appendChild(button);
+    const opt = document.createElement("option");
+    opt.value = String(milestone.year);
+    const subtitle = milestone.title.includes(":")
+      ? milestone.title.split(":").slice(1).join(":").trim()
+      : milestone.title;
+    opt.textContent = `${milestone.year} · ${subtitle}`;
+    elements.milestoneSelect.appendChild(opt);
   });
+}
+
+function getActiveMilestoneIndex(year) {
+  let idx = 0;
+  for (let i = 0; i < historicalMilestones.length; i += 1) {
+    if (historicalMilestones[i].year <= year) idx = i;
+    else break;
+  }
+  return idx;
 }
 
 function renderStory(game) {
   if (!elements.storyYear || !elements.storyTitle || !elements.storyText) return;
-  let milestone = historicalMilestones[0];
-  for (const candidate of historicalMilestones) {
-    if (candidate.year <= game.year) milestone = candidate;
-    else break;
-  }
+  const milestoneIdx = getActiveMilestoneIndex(game.year);
+  const milestone = historicalMilestones[milestoneIdx];
   elements.storyYear.textContent = String(milestone.year);
   elements.storyTitle.textContent = milestone.title;
   const prefix = game.year === milestone.year && game.season === "Summer"
     ? `${game.city} ${game.year}: `
-    : `For ${game.year} ${game.season}, the nearest earlier Summer milestone is ${milestone.year}: `;
+    : `Nearest milestone (${milestone.year}): `;
   elements.storyText.textContent = `${prefix}${milestone.text}`;
-  document.querySelectorAll(".milestone-chip").forEach((button) => {
-    button.classList.toggle("active", Number(button.dataset.year) === milestone.year);
-  });
+  if (elements.milestoneSelect) elements.milestoneSelect.value = String(milestone.year);
+  if (elements.prevMilestoneBtn) elements.prevMilestoneBtn.disabled = milestoneIdx <= 0;
+  if (elements.nextMilestoneBtn) elements.nextMilestoneBtn.disabled = milestoneIdx >= historicalMilestones.length - 1;
 }
 
 function renderParticipation(game) {
@@ -543,15 +582,40 @@ function renderParticipation(game) {
   renderStory(game);
 }
 
+function updateSportFilterBar() {
+  if (!elements.sportFilterBar) return;
+  if (selectedSport) {
+    elements.sportFilterBar.hidden = false;
+    if (elements.sportFilterLabel) {
+      elements.sportFilterLabel.textContent = `Filtered by sport: ${selectedSport}`;
+    }
+  } else {
+    elements.sportFilterBar.hidden = true;
+  }
+}
+
+function toggleSportFilter(sport) {
+  selectedSport = selectedSport === sport ? null : sport;
+  updateSportFilterBar();
+  const game = getCurrentGame();
+  if (!game) return;
+  renderSportGrid(game);
+  renderTapestry(game);
+  renderSwarm(game);
+  renderNations(game);
+}
+
 function renderSportGrid(game) {
   if (!elements.sportGrid) return;
   elements.sportGrid.replaceChildren();
+  updateSportFilterBar();
 
   // Partition sports into active (highlighted in this edition) and inactive (not contested)
   const sportsWithData = gamesData.sports.map((sport) => {
     const counts = game.sports.get(sport) || { F: 0, M: 0 };
     const active = counts.F > 0 || counts.M > 0;
-    return { sport, counts, active };
+    const isWomenDebut = gamesData.sportFirstWomenYear && gamesData.sportFirstWomenYear.get(sport) === game.year;
+    return { sport, counts, active, isWomenDebut };
   });
 
   // Sort: active/highlighted sports at top in alphabetical order, inactive sports at bottom in alphabetical order
@@ -562,12 +626,18 @@ function renderSportGrid(game) {
     return a.sport.localeCompare(b.sport); // alphabetical order A-Z
   });
 
-  sportsWithData.forEach(({ sport, counts, active }, index) => {
-    const tile = document.createElement("div");
+  const visibleSports = sportVisibility === "active"
+    ? sportsWithData.filter((item) => item.active || item.sport === selectedSport)
+    : sportsWithData;
+
+  visibleSports.forEach(({ sport, counts, active, isWomenDebut }, index) => {
+    const tile = document.createElement(active ? "button" : "div");
+    if (active) tile.type = "button";
     const womenOnly = counts.F > 0 && counts.M === 0;
     const menOnly = counts.M > 0 && counts.F === 0;
     const shared = counts.F > 0 && counts.M > 0;
-    tile.className = `sport-tile ${active ? "active" : "inactive"}${womenOnly ? " women-only" : ""}${menOnly ? " men-only" : ""}${shared ? " shared" : ""}`;
+    const isSelected = selectedSport === sport;
+    tile.className = `sport-tile ${active ? "active" : "inactive"}${womenOnly ? " women-only" : ""}${menOnly ? " men-only" : ""}${shared ? " shared" : ""}${isWomenDebut ? " debut-women" : ""}${isSelected ? " selected" : ""}`;
     tile.style.animationDelay = `${Math.min(index * 6, 200)}ms`;
     const status = womenOnly
       ? "Women-only events"
@@ -576,10 +646,23 @@ function renderSportGrid(game) {
         : shared
           ? "Women’s and men’s events"
           : "Not contested in this edition";
-    tile.dataset.tip = `${sport} · ${status}${active ? ` · ${formatNumber(counts.F)} women, ${formatNumber(counts.M)} men` : ""}`;
-    tile.setAttribute("role", "img");
+    const debutText = isWomenDebut ? " · First edition with women" : "";
+    tile.dataset.tip = `${sport} · ${status}${active ? ` · ${formatNumber(counts.F)} women, ${formatNumber(counts.M)} men entries` : ""}${debutText}${active ? " (click to filter)" : ""}`;
     tile.setAttribute("aria-label", tile.dataset.tip);
-    tile.tabIndex = 0;
+    if (active) {
+      tile.setAttribute("aria-pressed", String(isSelected));
+      tile.addEventListener("click", () => toggleSportFilter(sport));
+    } else {
+      tile.setAttribute("role", "img");
+      tile.tabIndex = 0;
+    }
+    if (isWomenDebut) {
+      const badge = document.createElement("span");
+      badge.className = "sport-new-badge";
+      badge.textContent = "New";
+      badge.setAttribute("aria-hidden", "true");
+      tile.appendChild(badge);
+    }
     const icon = document.createElement("span");
     icon.className = "sport-icon";
     icon.setAttribute("aria-hidden", "true");
@@ -592,11 +675,11 @@ function renderSportGrid(game) {
   });
 }
 
-function drawTapestryInto(container, noteEl, data, highlightWomen) {
-  if (!container || !data) return;
+function drawTapestryInto(container, noteEl, medals, highlightWomen, sportLabel) {
+  if (!container) return;
   container.replaceChildren();
   container.classList.toggle("women-focused", highlightWomen);
-  const sortedMedals = (data.medals || []).slice().sort((a, b) => {
+  const sortedMedals = (medals || []).slice().sort((a, b) => {
     if (highlightWomen && a.sex !== b.sex) return a.sex === "F" ? -1 : 1;
     return medalTypes.findIndex((type) => type.key === a.medal) - medalTypes.findIndex((type) => type.key === b.medal);
   });
@@ -604,7 +687,6 @@ function drawTapestryInto(container, noteEl, data, highlightWomen) {
   const highlightedSummary = { Gold: 0, Silver: 0, Bronze: 0 };
   let highlightedCount = 0;
   let fadedCount = 0;
-  const squares = document.createDocumentFragment();
   sortedMedals.forEach((entry) => {
     medalSummary[entry.medal] += 1;
     if (entry.sex === "F") {
@@ -613,31 +695,62 @@ function drawTapestryInto(container, noteEl, data, highlightWomen) {
     } else {
       fadedCount += 1;
     }
+  });
+
+  if (elements.tapestrySummaryPills) {
+    elements.tapestrySummaryPills.replaceChildren();
+    const activeSummary = highlightWomen ? highlightedSummary : medalSummary;
+    medalTypes.forEach((type) => {
+      const pill = document.createElement("span");
+      pill.className = `tapestry-pill ${type.className}`;
+      pill.textContent = `${type.emoji} ${formatNumber(activeSummary[type.key])}`;
+      pill.dataset.tip = `${type.label}${highlightWomen ? " (Women)" : ""}: ${formatNumber(activeSummary[type.key])}`;
+      elements.tapestrySummaryPills.appendChild(pill);
+    });
+  }
+
+  // Scale waffle grid to <= 240 squares so high-volume views stay calm and fast
+  const step = Math.max(1, Math.ceil(sortedMedals.length / 240));
+  const squares = document.createDocumentFragment();
+  for (let i = 0; i < sortedMedals.length; i += step) {
+    const entry = sortedMedals[i];
     const square = document.createElement("span");
     square.className = `medal-square ${entry.medal.toLowerCase()}`;
     square.dataset.sex = entry.sex;
-    square.dataset.tip = `${entry.athlete} · ${entry.sport} · ${entry.country} · ${entry.medal}`;
+    square.dataset.tip = step === 1
+      ? `${entry.athlete} · ${entry.sport} · ${entry.country} · ${entry.medal}`
+      : `~${step} medalists (${entry.medal} · ${entry.sex === "F" ? "Women" : "Men"})`;
     square.setAttribute("role", "img");
     square.setAttribute("aria-label", square.dataset.tip);
     square.tabIndex = 0;
     squares.appendChild(square);
-  });
+  }
   container.appendChild(squares);
+  const prefix = sportLabel ? `${sportLabel}: ` : "";
+  const scaleLabel = step === 1 ? "1 square = 1 medalist" : `1 square ≈ ${step} medalists`;
   if (noteEl) {
+    if (!sortedMedals.length) {
+      noteEl.textContent = `${prefix}No medalist records for this selection.`;
+      return;
+    }
     noteEl.textContent = highlightWomen
-      ? `${formatNumber(highlightedCount)} highlighted women’s medals won (${formatNumber(highlightedSummary.Gold)} gold, ${formatNumber(highlightedSummary.Silver)} silver, ${formatNumber(highlightedSummary.Bronze)} bronze); ${formatNumber(fadedCount)} men’s medals won faded.`
-      : `${formatNumber(sortedMedals.length)} medals won (${formatNumber(medalSummary.Gold)} gold, ${formatNumber(medalSummary.Silver)} silver, ${formatNumber(medalSummary.Bronze)} bronze).`;
+      ? `${prefix}${scaleLabel} · ${formatNumber(highlightedCount)} women’s medals (${formatNumber(fadedCount)} men’s dimmed).`
+      : `${prefix}${scaleLabel} · ${formatNumber(sortedMedals.length)} total medalist records.`;
   }
 }
 
 function renderTapestry(game) {
   if (!elements.tapestryGrid) return;
   const data = getChartData("tapestry", game);
-  if (elements.tapestryEdition) elements.tapestryEdition.textContent = getChartScopeLabel("tapestry", game);
-  drawTapestryInto(elements.tapestryGrid, elements.tapestryNote, data, tapestryWomenFocused);
+  const medals = getFilteredMedals(data, selectedSport);
+  const scopeLabel = getChartScopeLabel("tapestry", game);
+  if (elements.tapestryEdition) {
+    elements.tapestryEdition.textContent = selectedSport ? `${scopeLabel} · ${selectedSport}` : scopeLabel;
+  }
+  drawTapestryInto(elements.tapestryGrid, elements.tapestryNote, medals, tapestryWomenFocused, selectedSport);
 }
 
-function drawCompareMedalTotalsInto(container, noteEl, game, highlightWomen) {
+function drawCompareMedalTotalsInto(container, noteEl, game, highlightWomen, sportFilter) {
   if (!container || !game) return;
   container.replaceChildren();
 
@@ -645,7 +758,7 @@ function drawCompareMedalTotalsInto(container, noteEl, game, highlightWomen) {
   const menSummary = { Gold: 0, Silver: 0, Bronze: 0, Total: 0 };
   const allSummary = { Gold: 0, Silver: 0, Bronze: 0, Total: 0 };
 
-  (game.medals || []).forEach((entry) => {
+  getFilteredMedals(game, sportFilter).forEach((entry) => {
     if (entry.medal && allSummary[entry.medal] !== undefined) {
       allSummary[entry.medal] += 1;
       allSummary.Total += 1;
@@ -691,190 +804,24 @@ function drawCompareMedalTotalsInto(container, noteEl, game, highlightWomen) {
 
   container.appendChild(row);
 
+  const prefix = sportFilter && sportFilter !== "all" ? `${sportFilter}: ` : "";
   if (noteEl) {
+    if (!allSummary.Total) {
+      noteEl.textContent = `${prefix}No medalist records in ${game.year} ${game.city}.`;
+      return;
+    }
     noteEl.textContent = highlightWomen
-      ? `${formatNumber(womenSummary.Total)} highlighted women’s medals won (${formatNumber(womenSummary.Gold)} gold, ${formatNumber(womenSummary.Silver)} silver, ${formatNumber(womenSummary.Bronze)} bronze); ${formatNumber(menSummary.Total)} men’s medals won.`
-      : `${formatNumber(allSummary.Total)} medals won (${formatNumber(allSummary.Gold)} gold, ${formatNumber(allSummary.Silver)} silver, ${formatNumber(allSummary.Bronze)} bronze).`;
+      ? `${prefix}${formatNumber(womenSummary.Total)} women’s medalist records (${formatNumber(womenSummary.Gold)} gold, ${formatNumber(womenSummary.Silver)} silver, ${formatNumber(womenSummary.Bronze)} bronze); ${formatNumber(menSummary.Total)} men’s.`
+      : `${prefix}${formatNumber(allSummary.Total)} medalist records (${formatNumber(allSummary.Gold)} gold, ${formatNumber(allSummary.Silver)} silver, ${formatNumber(allSummary.Bronze)} bronze).`;
   }
 }
 
 function renderCompareTapestry(gameA, gameB, highlightWomen) {
-  if (elements.compareTapestryTitleA) elements.compareTapestryTitleA.textContent = `${gameA.year} ${gameA.city}`;
-  if (elements.compareTapestryTitleB) elements.compareTapestryTitleB.textContent = `${gameB.year} ${gameB.city}`;
-  drawCompareMedalTotalsInto(elements.compareTapestryA, elements.compareTapestryNoteA, gameA, highlightWomen);
-  drawCompareMedalTotalsInto(elements.compareTapestryB, elements.compareTapestryNoteB, gameB, highlightWomen);
-}
-
-function drawFlameInto(container, data, gender, label, idPrefix) {
-  if (!container || !data || !data.medals) return;
-  const filtered = data.medals.filter((entry) => gender === "all" || entry.sex === gender);
-  const countryCounts = new Map();
-  const sportCounts = new Map();
-  const edges = new Map();
-  filtered.forEach((entry) => {
-    countryCounts.set(entry.country, (countryCounts.get(entry.country) || 0) + 1);
-    sportCounts.set(entry.sport, (sportCounts.get(entry.sport) || 0) + 1);
-    const key = `${entry.country}\u0000${entry.sport}`;
-    edges.set(key, (edges.get(key) || 0) + 1);
-  });
-  const countries = Array.from(countryCounts, ([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 9);
-  const sports = Array.from(sportCounts, ([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 8);
-  const countryNames = new Set(countries.map((item) => item.name));
-  const sportNames = new Set(sports.map((item) => item.name));
-
-  const svg = makeSvg(container, 900, 720, `Radial country-to-sport medal connections for ${label}, filtered to ${getGenderName(gender)}.`);
-
-  const defs = appendSvg(svg, "defs", {});
-  const glowId = `${idPrefix}_glow`;
-  const auraId = `${idPrefix}_aura`;
-  const allGradId = `${idPrefix}_all`;
-  const womenGradId = `${idPrefix}_women`;
-  const menGradId = `${idPrefix}_men`;
-
-  const glow = appendSvg(defs, "filter", { id: glowId, x: "-60%", y: "-60%", width: "220%", height: "220%" });
-  appendSvg(glow, "feGaussianBlur", { stdDeviation: "3", result: "blur" });
-  const merge = appendSvg(glow, "feMerge", {});
-  appendSvg(merge, "feMergeNode", { in: "blur" });
-  appendSvg(merge, "feMergeNode", { in: "SourceGraphic" });
-
-  const auraGradient = appendSvg(defs, "linearGradient", { id: auraId, x1: "20%", y1: "100%", x2: "80%", y2: "0%" });
-  appendSvg(auraGradient, "stop", { offset: "0%", "stop-color": "#ff9d24" });
-  appendSvg(auraGradient, "stop", { offset: "55%", "stop-color": "#ff5439" });
-  appendSvg(auraGradient, "stop", { offset: "100%", "stop-color": "#ffe36b" });
-
-  const allGradient = appendSvg(defs, "linearGradient", { id: allGradId, x1: "0%", y1: "100%", x2: "100%", y2: "0%" });
-  appendSvg(allGradient, "stop", { offset: "0%", "stop-color": "#ffb02e" });
-  appendSvg(allGradient, "stop", { offset: "55%", "stop-color": "#ff5b35" });
-  appendSvg(allGradient, "stop", { offset: "100%", "stop-color": "#ffd45b" });
-
-  const womenGradient = appendSvg(defs, "linearGradient", { id: womenGradId, x1: "0%", y1: "100%", x2: "100%", y2: "0%" });
-  appendSvg(womenGradient, "stop", { offset: "0%", "stop-color": "#22c8ff" });
-  appendSvg(womenGradient, "stop", { offset: "100%", "stop-color": "#bf7aff" });
-
-  const menGradient = appendSvg(defs, "linearGradient", { id: menGradId, x1: "0%", y1: "100%", x2: "100%", y2: "0%" });
-  appendSvg(menGradient, "stop", { offset: "0%", "stop-color": "#ffe36b" });
-  appendSvg(menGradient, "stop", { offset: "100%", "stop-color": "#ff8038" });
-
-  const gradient = gender === "F" ? womenGradId : gender === "M" ? menGradId : allGradId;
-
-  const centerX = 450;
-  const centerY = 310;
-  const orbitRadius = 210;
-
-  appendSvg(svg, "path", {
-    d: `M ${centerX} ${centerY + 114} C ${centerX - 68} ${centerY + 48}, ${centerX - 30} ${centerY - 5}, ${centerX + 2} ${centerY - 43} C ${centerX + 29} ${centerY - 77}, ${centerX + 18} ${centerY - 111}, ${centerX - 2} ${centerY - 145} C ${centerX + 78} ${centerY - 83}, ${centerX + 99} ${centerY - 7}, ${centerX + 48} ${centerY + 48} C ${centerX + 32} ${centerY + 66}, ${centerX + 34} ${centerY + 96}, ${centerX + 53} ${centerY + 114} Z`,
-    class: "flame-core"
-  });
-  appendSvg(svg, "circle", { cx: centerX, cy: centerY, r: orbitRadius, class: "flame-orbit" });
-
-  // torch2.png: Hand holding Olympic torch stick.
-  // The torch stick is in the top-right of torch2.png (cup center at ~71.5% width, rim at ~1.5% height).
-  // Centering the top-right torch stick horizontally with the circle chart (centerX)
-  // and placing the rim directly under the flame core base (centerY + 114).
-  const torchSize = 430;
-  const torchCupXRatio = 0.715;
-  const torchCupYRatio = 0.015;
-  const torchCupTargetX = centerX;
-  const torchCupTargetY = centerY + 175;
-  const torchX = torchCupTargetX - torchSize * torchCupXRatio;
-  const torchY = torchCupTargetY - torchSize * torchCupYRatio;
-  const torchOpacity = 0.8;
-  appendSvg(svg, "image", {
-    href: "images/torch2.png",
-    "xlink:href": "images/torch2.png",
-    x: String(torchX),
-    y: String(torchY),
-    width: String(torchSize),
-    height: String(torchSize),
-    opacity: String(torchOpacity),
-    style: `opacity: ${torchOpacity}; mix-blend-mode: multiply; pointer-events: none;`,
-    class: "flame-torch",
-    "aria-hidden": "true"
-  });
-
-  appendSvgText(svg, 220, 42, "Countries", "network-heading", "middle");
-  appendSvgText(svg, 680, 42, "Sports", "network-heading", "middle");
-  appendSvgText(svg, centerX, centerY - 2, "Olympic", "flame-center-label", "middle");
-  appendSvgText(svg, centerX, centerY + 17, "Flame", "flame-center-label", "middle");
-
-  if (!filtered.length) {
-    appendSvgText(svg, centerX, centerY + 80, `No ${getGenderName(gender)} medal records for this era.`, "empty-chart-label", "middle");
-    return;
-  }
-
-  const nodePoint = (index, length, start, end) => {
-    const fraction = length === 1 ? 0.5 : index / (length - 1);
-    const angle = (start + (end - start) * fraction) * Math.PI / 180;
-    return {
-      x: centerX + Math.cos(angle) * orbitRadius,
-      y: centerY + Math.sin(angle) * orbitRadius,
-      angle
-    };
-  };
-
-  const countriesByName = new Map(countries.map((item, index) => [
-    item.name,
-    { ...item, ...nodePoint(index, countries.length, 110, 250) }
-  ]));
-  const sportsByName = new Map(sports.map((item, index) => [
-    item.name,
-    { ...item, ...nodePoint(index, sports.length, 290, 430) }
-  ]));
-  const maxEdge = Math.max(1, ...edges.values());
-
-  edges.forEach((count, key) => {
-    const [country, sport] = key.split("\u0000");
-    if (!countryNames.has(country) || !sportNames.has(sport)) return;
-    const source = countriesByName.get(country);
-    const target = sportsByName.get(sport);
-    const controlX = centerX + (source.x + target.x - centerX * 2) * 0.14;
-    const controlY = centerY + (source.y + target.y - centerY * 2) * 0.14 - 34;
-    const path = appendSvg(svg, "path", {
-      d: `M ${source.x} ${source.y} Q ${controlX} ${controlY} ${target.x} ${target.y}`,
-      class: "flame-ribbon",
-      stroke: `url(#${gradient})`,
-      "stroke-width": String(Math.max(1.2, Math.min(12, 1.2 + (count / maxEdge) * 10.8))),
-      "stroke-opacity": String(0.24 + (count / maxEdge) * 0.68),
-      filter: `url(#${glowId})`
-    });
-    path.dataset.tip = `${country} · ${sport} · ${formatNumber(count)} ${getGenderName(gender)} medals won`;
-    path.setAttribute("tabindex", "0");
-  });
-
-  const addNode = (item, kind) => {
-    const radius = 7 + Math.sqrt(item.count / Math.max(countries[0]?.count || 1, sports[0]?.count || 1)) * 11;
-    const node = appendSvg(svg, "circle", {
-      cx: item.x,
-      cy: item.y,
-      r: radius,
-      class: kind === "country" ? "flame-country-node" : "flame-sport-node",
-      filter: `url(#${glowId})`
-    });
-    node.dataset.tip = `${item.name} · ${formatNumber(item.count)} ${getGenderName(gender)} medals won`;
-    node.setAttribute("tabindex", "0");
-    const labelRadius = orbitRadius + 37;
-    const labelX = centerX + Math.cos(item.angle) * labelRadius;
-    const labelY = centerY + Math.sin(item.angle) * labelRadius + 4;
-    const anchor = labelX < centerX - 8 ? "end" : labelX > centerX + 8 ? "start" : "middle";
-    appendSvgText(svg, labelX, labelY, item.name, "flame-label", anchor);
-  };
-
-  countriesByName.forEach((item) => addNode(item, "country"));
-  sportsByName.forEach((item) => addNode(item, "sport"));
-}
-
-function renderFlame(game) {
-  if (!elements.flameChart) return;
-  const data = getChartData("flame", game);
-  if (elements.flameHeading) elements.flameHeading.textContent = getChartScopeLabel("flame", game);
-  drawFlameInto(elements.flameChart, data, flameGender, getChartScopeLabel("flame", game), "flameMain");
-}
-
-function renderCompareFlame(gameA, gameB, gender) {
-  if (elements.compareFlameTitleA) elements.compareFlameTitleA.textContent = `${gameA.year} ${gameA.city}`;
-  if (elements.compareFlameTitleB) elements.compareFlameTitleB.textContent = `${gameB.year} ${gameB.city}`;
-  if (elements.compareFlameA) drawFlameInto(elements.compareFlameA, gameA, gender, `${gameA.year} ${gameA.city}`, "compareFlameA");
-  if (elements.compareFlameB) drawFlameInto(elements.compareFlameB, gameB, gender, `${gameB.year} ${gameB.city}`, "compareFlameB");
+  const sportLabel = compareSelectedSport !== "all" ? ` · ${compareSelectedSport}` : "";
+  if (elements.compareTapestryTitleA) elements.compareTapestryTitleA.textContent = `${gameA.year} ${gameA.city}${sportLabel}`;
+  if (elements.compareTapestryTitleB) elements.compareTapestryTitleB.textContent = `${gameB.year} ${gameB.city}${sportLabel}`;
+  drawCompareMedalTotalsInto(elements.compareTapestryA, elements.compareTapestryNoteA, gameA, highlightWomen, compareSelectedSport);
+  drawCompareMedalTotalsInto(elements.compareTapestryB, elements.compareTapestryNoteB, gameB, highlightWomen, compareSelectedSport);
 }
 
 function countryColor(name) {
@@ -1057,31 +1004,31 @@ function drawSwarmChart(container, allMedalists, label, svgWidth, svgHeight, max
   }
 
   const centerY = svgHeight / 2;
-  const menBaselineY = centerY - 14;
-  const womenBaselineY = centerY + 14;
-  const maxAvailableHeight = centerY - 44;
+  const menBaselineY = centerY - 23;
+  const womenBaselineY = centerY + 24;
+  const maxAvailableHeight = centerY - 54;
 
   appendSvg(svg, "rect", {
     x: xLeft - 15,
-    y: centerY - 13,
+    y: centerY - 20,
     width: (xRight - xLeft) + 30,
-    height: 26,
-    rx: 4,
-    fill: "#eef5f8",
+    height: 40,
+    rx: 5,
+    fill: "#f5f3ee",
     class: "swarm-axis-band"
   });
 
   appendSvg(svg, "line", {
     x1: xLeft - 10,
-    y1: centerY,
+    y1: centerY - 11,
     x2: xRight + 10,
-    y2: centerY,
+    y2: centerY - 11,
     class: "swarm-midline"
   });
 
-  appendSvgText(svg, 16, 45, "Men", "swarm-group-label");
+  appendSvgText(svg, 16, 45, "Men", "swarm-group-label men");
   appendSvgText(svg, 16, 60, "↑ Outward", "swarm-sublabel");
-  appendSvgText(svg, 16, svgHeight - 45, "Women", "swarm-group-label");
+  appendSvgText(svg, 16, svgHeight - 45, "Women", "swarm-group-label women");
   appendSvgText(svg, 16, svgHeight - 30, "↓ Outward", "swarm-sublabel");
 
   const menAges = allMedalists.filter((e) => e.sex === "M").map((e) => e.age);
@@ -1098,19 +1045,23 @@ function drawSwarmChart(container, allMedalists, label, svgWidth, svgHeight, max
   if (menMedian !== null) {
     const medX = xForAge(menMedian);
     appendSvg(svg, "line", {
-      x1: medX, y1: 28, x2: medX, y2: centerY - 15,
+      x1: medX, y1: 28, x2: medX, y2: centerY - 21,
       class: "swarm-median-line men"
     });
     appendSvgText(svg, medX, 22, `Median: ${menMedian.toFixed(1)} yrs`, "swarm-median-label men", "middle");
+  } else {
+    appendSvgText(svg, (xLeft + xRight) / 2, centerY * 0.52, `No male medalist records for ${label}`, "empty-chart-label", "middle");
   }
 
   if (womenMedian !== null) {
     const medX = xForAge(womenMedian);
     appendSvg(svg, "line", {
-      x1: medX, y1: centerY + 15, x2: medX, y2: svgHeight - 28,
+      x1: medX, y1: centerY + 21, x2: medX, y2: svgHeight - 28,
       class: "swarm-median-line women"
     });
     appendSvgText(svg, medX, svgHeight - 14, `Median: ${womenMedian.toFixed(1)} yrs`, "swarm-median-label women", "middle");
+  } else {
+    appendSvgText(svg, (xLeft + xRight) / 2, centerY + (svgHeight - centerY) * 0.5, `No female competitors in ${label} (scrub to 1900+)`, "empty-chart-label", "middle");
   }
 
   const dotsContainer = document.createDocumentFragment();
@@ -1176,89 +1127,105 @@ function drawSwarmChart(container, allMedalists, label, svgWidth, svgHeight, max
   const firstTick = Math.ceil(minAge / tickStep) * tickStep;
   for (let age = firstTick; age <= maxAge; age += tickStep) {
     const x = xForAge(age);
-    appendSvg(svg, "line", { x1: x, y1: centerY - 6, x2: x, y2: centerY + 6, class: "axis-tick" });
-    appendSvgText(svg, x, centerY + 5, String(age), "axis-label", "middle");
+    appendSvg(svg, "line", { x1: x, y1: centerY - 14, x2: x, y2: centerY - 8, class: "axis-tick" });
+    appendSvgText(svg, x, centerY + 4, String(age), "axis-label", "middle");
   }
-  appendSvgText(svg, (xLeft + xRight) / 2, centerY + 20, "Athlete age (years)", "axis-caption", "middle");
+  appendSvgText(svg, (xLeft + xRight) / 2, centerY + 16, "Athlete age (years)", "axis-caption", "middle");
 }
 
 function renderSwarm(game) {
   if (!elements.swarmChart) return;
   const isAllYears = chartScopes.swarm === "all";
   const data = getChartData("swarm", game);
-  const label = getChartScopeLabel("swarm", game);
+  const scopeLabel = getChartScopeLabel("swarm", game);
+  const label = selectedSport ? `${scopeLabel} · ${selectedSport}` : scopeLabel;
   if (elements.swarmEdition) elements.swarmEdition.textContent = label;
   renderSwarmLegend();
 
-  const allMedalists = data.medals.filter((entry) => entry.age !== null);
+  const allMedalists = getFilteredMedals(data, selectedSport).filter((entry) => entry.age !== null);
   const totalCount = allMedalists.length;
 
   if (isAllYears) {
-    if (elements.swarmChartTitle) elements.swarmChartTitle.textContent = "Who wins, and at what age? · All years";
-    if (elements.swarmNote) elements.swarmNote.textContent = `All-time distribution of ${formatNumber(totalCount)} medal wins across 120 years. Sampled proportionately across age, gender, and medal type to preserve individual dot clarity and true distribution shape without overcrowding.`;
+    if (elements.swarmChartTitle) elements.swarmChartTitle.textContent = `Who wins, and at what age? · All years${selectedSport ? ` · ${selectedSport}` : ""}`;
+    if (elements.swarmNote) elements.swarmNote.textContent = `All-time distribution of ${formatNumber(totalCount)} medalist records across 120 years. Sampled proportionately across age, gender, and medal type to preserve clarity and distribution shape.`;
   } else {
-    if (elements.swarmChartTitle) elements.swarmChartTitle.textContent = "Who wins, and at what age?";
-    if (elements.swarmNote) elements.swarmNote.textContent = `Athlete ages recorded at ${label}. Dots build outward from the central age axis to reveal peak performance age clusters.`;
+    if (elements.swarmChartTitle) elements.swarmChartTitle.textContent = `Who wins, and at what age?${selectedSport ? ` · ${selectedSport}` : ""} · Men above axis, women below`;
+    if (elements.swarmNote) elements.swarmNote.textContent = `Medalist ages recorded at ${label}. Dashed vertical lines mark median age per gender.`;
   }
 
-  drawSwarmChart(elements.swarmChart, allMedalists, label, 1000, 520, 2500);
+  drawSwarmChart(elements.swarmChart, allMedalists, label, 640, 380, 2500);
 }
 
 function renderCompareSwarm(gameA, gameB) {
-  if (elements.compareSwarmTitleA) elements.compareSwarmTitleA.textContent = `${gameA.year} ${gameA.city}`;
-  if (elements.compareSwarmTitleB) elements.compareSwarmTitleB.textContent = `${gameB.year} ${gameB.city}`;
+  const sportSuffix = compareSelectedSport !== "all" ? ` · ${compareSelectedSport}` : "";
+  if (elements.compareSwarmTitleA) elements.compareSwarmTitleA.textContent = `${gameA.year} ${gameA.city}${sportSuffix}`;
+  if (elements.compareSwarmTitleB) elements.compareSwarmTitleB.textContent = `${gameB.year} ${gameB.city}${sportSuffix}`;
+  if (elements.compareSwarmSubtitle) {
+    elements.compareSwarmSubtitle.textContent = compareSelectedSport !== "all"
+      ? `Filtered to ${compareSelectedSport} · Men stacked above axis, women below; dashed vertical lines mark median ages.`
+      : "Men stacked above axis, women below; dashed vertical lines mark median ages.";
+  }
   if (elements.compareSwarmA) {
-    drawSwarmChart(elements.compareSwarmA, gameA.medals.filter((e) => e.age !== null), `${gameA.year} ${gameA.city}`, 850, 360, 2500);
+    const medA = getFilteredMedals(gameA, compareSelectedSport).filter((e) => e.age !== null);
+    drawSwarmChart(elements.compareSwarmA, medA, `${gameA.year} ${gameA.city}${sportSuffix}`, 760, 360, 2500);
   }
   if (elements.compareSwarmB) {
-    drawSwarmChart(elements.compareSwarmB, gameB.medals.filter((e) => e.age !== null), `${gameB.year} ${gameB.city}`, 850, 360, 2500);
+    const medB = getFilteredMedals(gameB, compareSelectedSport).filter((e) => e.age !== null);
+    drawSwarmChart(elements.compareSwarmB, medB, `${gameB.year} ${gameB.city}${sportSuffix}`, 760, 360, 2500);
   }
 }
 
-function renderCartogram(game) {
-  if (!elements.cartogramGrid || !game) return;
-  const data = getChartData("cartogram", game);
-  if (elements.cartogramEdition) elements.cartogramEdition.textContent = getChartScopeLabel("cartogram", game);
-  if (elements.cartogramMeasure) elements.cartogramMeasure.textContent = `${cartogramGender === "F" ? "Women’s" : cartogramGender === "M" ? "Men’s" : "All"} medals won`;
-  const countries = getCountryMedals(data, cartogramGender).slice(0, 32);
-  elements.cartogramGrid.replaceChildren();
-  if (!countries.length) {
-    const empty = document.createElement("p");
-    empty.className = "empty-state";
-    empty.textContent = "No medals won for this selection.";
-    elements.cartogramGrid.appendChild(empty);
+function renderNations(game) {
+  if (!game) return;
+  const data = getChartData("nations", game);
+  const scopeLabel = getChartScopeLabel("nations", game);
+  if (elements.nationsEdition) {
+    elements.nationsEdition.textContent = selectedSport ? `${scopeLabel} · ${selectedSport}` : scopeLabel;
+  }
+  const genderText = nationsGender === "F" ? "Women’s" : nationsGender === "M" ? "Men’s" : "All";
+  if (elements.nationsSubtitle) {
+    elements.nationsSubtitle.textContent = nationsView === "bars"
+      ? `Top 10 nations (${genderText.toLowerCase()}${selectedSport ? ` · ${selectedSport}` : ""}) — switch to Country Tiles for proportional area view`
+      : `Top 32 nations sized by ${genderText.toLowerCase()} medalist records${selectedSport ? ` · ${selectedSport}` : ""}`;
+  }
+
+  if (elements.medalChart) elements.medalChart.hidden = nationsView !== "bars";
+  if (elements.cartogramGrid) elements.cartogramGrid.hidden = nationsView !== "tiles";
+
+  if (nationsView === "tiles") {
+    const countries = getCountryMedals(data, nationsGender, selectedSport).slice(0, 32);
+    elements.cartogramGrid.replaceChildren();
+    if (!countries.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-state";
+      empty.textContent = `No ${getGenderName(nationsGender)} medalist records for this selection${selectedSport ? ` in ${selectedSport}` : ""}.`;
+      elements.cartogramGrid.appendChild(empty);
+      return;
+    }
+    const max = countries[0].total;
+    countries.forEach((item, index) => {
+      const side = Math.max(54, Math.round(44 + Math.sqrt(item.total / max) * 140));
+      const tile = document.createElement("div");
+      tile.className = "cartogram-tile";
+      tile.style.setProperty("--tile-size", `${side}px`);
+      tile.style.setProperty("--tile-color", countryColor(item.country));
+      tile.style.animationDelay = `${index * 24}ms`;
+      tile.dataset.tip = `${item.country} · ${formatNumber(item.total)} ${getGenderName(nationsGender)} medalist records${selectedSport ? ` in ${selectedSport}` : ""}`;
+      tile.innerHTML = `<strong></strong><span></span>`;
+      tile.querySelector("strong").textContent = item.country;
+      tile.querySelector("span").textContent = formatNumber(item.total);
+      elements.cartogramGrid.appendChild(tile);
+    });
     return;
   }
-  const max = countries[0].total;
-  countries.forEach((item, index) => {
-    const side = Math.max(54, Math.round(44 + Math.sqrt(item.total / max) * 140));
-    const tile = document.createElement("div");
-    tile.className = "cartogram-tile";
-    tile.style.setProperty("--tile-size", `${side}px`);
-    tile.style.setProperty("--tile-color", countryColor(item.country));
-    tile.style.animationDelay = `${index * 24}ms`;
-    tile.dataset.tip = `${item.country} · ${formatNumber(item.total)} ${getGenderName(cartogramGender)} medals won`;
-    tile.innerHTML = `<strong></strong><span></span>`;
-    tile.querySelector("strong").textContent = item.country;
-    tile.querySelector("span").textContent = formatNumber(item.total);
-    elements.cartogramGrid.appendChild(tile);
-  });
-}
 
-function renderMedals(game) {
-  if (!elements.medalChart || !game) return;
-  const medalData = medalScope === "all" ? gamesData.allYears : game;
-  if (elements.medalHeading) {
-    elements.medalHeading.textContent = medalScope === "all"
-      ? `All years · ${gamesData.editions[0].year}–${gamesData.editions[gamesData.editions.length - 1].year}`
-      : gameLabel(game);
-  }
-  const countries = getCountryMedals(medalData, medalGender).slice(0, 10);
+  if (!elements.medalChart) return;
+  const countries = getCountryMedals(data, nationsGender, selectedSport).slice(0, 10);
   elements.medalChart.replaceChildren();
   if (!countries.length) {
     const empty = document.createElement("p");
     empty.className = "empty-state";
-    empty.textContent = `No ${getGenderName(medalGender)} medals won for ${medalScope === "all" ? "all years" : "this edition"}.`;
+    empty.textContent = `No ${getGenderName(nationsGender)} medalist records for ${chartScopes.nations === "all" ? "all years" : "this edition"}${selectedSport ? ` in ${selectedSport}` : ""}.`;
     elements.medalChart.appendChild(empty);
     return;
   }
@@ -1304,10 +1271,8 @@ function renderAllSelectedEdition() {
   if (!game) return;
   renderParticipation(game);
   if (chartScopes.tapestry === "edition") renderTapestry(game);
-  if (elements.flameChart && chartScopes.flame === "edition") renderFlame(game);
   if (chartScopes.swarm === "edition") renderSwarm(game);
-  if (chartScopes.cartogram === "edition") renderCartogram(game);
-  if (medalScope === "edition") renderMedals(game);
+  if (chartScopes.nations === "edition") renderNations(game);
 }
 
 function selectEdition(index) {
@@ -1410,74 +1375,84 @@ function renderScoreboard(gameA, gameB) {
 
   const rows = [
     {
-      metric: "Women’s Share of Medals Won",
+      metric: "Women’s Share of Athlete Entries",
       valA: `${shareA.toFixed(1)}%`,
       valB: `${shareB.toFixed(1)}%`,
       diff: `${diffShare >= 0 ? "+" : ""}${diffShare.toFixed(1)}%`,
-      kind: diffShare > 0 ? "pos" : diffShare < 0 ? "neg" : "neutral"
+      kind: diffShare > 0 ? "pos" : diffShare < 0 ? "neg" : "neutral",
+      highlight: true
     },
     {
-      metric: "Women’s Medals Won",
+      metric: "Women’s Athlete-Event Entries",
       valA: formatNumber(gameA.entries.F),
       valB: formatNumber(gameB.entries.F),
       diff: `${diffEntriesF >= 0 ? "+" : ""}${formatNumber(diffEntriesF)}`,
-      kind: diffEntriesF > 0 ? "pos" : diffEntriesF < 0 ? "neg" : "neutral"
+      kind: diffEntriesF > 0 ? "pos" : diffEntriesF < 0 ? "neg" : "neutral",
+      highlight: false
     },
     {
-      metric: "Men’s Medals Won",
+      metric: "Men’s Athlete-Event Entries",
       valA: formatNumber(gameA.entries.M),
       valB: formatNumber(gameB.entries.M),
       diff: `${diffEntriesM >= 0 ? "+" : ""}${formatNumber(diffEntriesM)}`,
-      kind: "neutral"
+      kind: "neutral",
+      highlight: false
     },
     {
-      metric: "Total Medals Won",
+      metric: "Total Athlete-Event Entries (all competitors)",
       valA: formatNumber(totalEntriesA),
       valB: formatNumber(totalEntriesB),
       diff: `${diffEntriesTotal >= 0 ? "+" : ""}${formatNumber(diffEntriesTotal)}`,
-      kind: "neutral"
+      kind: "neutral",
+      highlight: false
     },
     {
       metric: "Sports with Women’s Events",
       valA: String(sportsA_F),
       valB: String(sportsB_F),
       diff: `${diffSportsF >= 0 ? "+" : ""}${diffSportsF}`,
-      kind: diffSportsF > 0 ? "pos" : diffSportsF < 0 ? "neg" : "neutral"
+      kind: diffSportsF > 0 ? "pos" : diffSportsF < 0 ? "neg" : "neutral",
+      highlight: true
     },
     {
       metric: "Sports with Men’s Events",
       valA: String(sportsA_M),
       valB: String(sportsB_M),
       diff: `${diffSportsM >= 0 ? "+" : ""}${diffSportsM}`,
-      kind: "neutral"
+      kind: "neutral",
+      highlight: false
     },
     {
       metric: "Total Sports Contested",
       valA: String(totalSportsA),
       valB: String(totalSportsB),
       diff: `${diffTotalSports >= 0 ? "+" : ""}${diffTotalSports}`,
-      kind: "neutral"
+      kind: "neutral",
+      highlight: false
     },
     {
       metric: "Nations with Women Medalists",
       valA: String(nationsA_F),
       valB: String(nationsB_F),
       diff: `${diffNationsF >= 0 ? "+" : ""}${diffNationsF}`,
-      kind: diffNationsF > 0 ? "pos" : diffNationsF < 0 ? "neg" : "neutral"
+      kind: diffNationsF > 0 ? "pos" : diffNationsF < 0 ? "neg" : "neutral",
+      highlight: true
     },
     {
       metric: "Total Medal-Winning Nations",
       valA: String(nationsTotalA),
       valB: String(nationsTotalB),
       diff: `${diffNationsTotal >= 0 ? "+" : ""}${diffNationsTotal}`,
-      kind: "neutral"
+      kind: "neutral",
+      highlight: false
     },
     {
-      metric: "Total Medal Wins",
+      metric: "Total Medalist Records (Gold/Silver/Bronze rows)",
       valA: formatNumber(medalsTotalA),
       valB: formatNumber(medalsTotalB),
       diff: `${diffMedalsTotal >= 0 ? "+" : ""}${formatNumber(diffMedalsTotal)}`,
-      kind: "neutral"
+      kind: "neutral",
+      highlight: false
     },
     {
       metric: "Female Medalist Median Age",
@@ -1486,7 +1461,8 @@ function renderScoreboard(gameA, gameB) {
       diff: (womenMedianA !== null && womenMedianB !== null)
         ? `${womenMedianB - womenMedianA >= 0 ? "+" : ""}${(womenMedianB - womenMedianA).toFixed(1)} yrs`
         : "—",
-      kind: "neutral"
+      kind: "neutral",
+      highlight: true
     },
     {
       metric: "Male Medalist Median Age",
@@ -1495,12 +1471,14 @@ function renderScoreboard(gameA, gameB) {
       diff: (menMedianA !== null && menMedianB !== null)
         ? `${menMedianB - menMedianA >= 0 ? "+" : ""}${(menMedianB - menMedianA).toFixed(1)} yrs`
         : "—",
-      kind: "neutral"
+      kind: "neutral",
+      highlight: false
     }
   ];
 
   rows.forEach((row) => {
     const tr = document.createElement("tr");
+    if (row.highlight) tr.className = "score-row-highlight";
     const tdMetric = document.createElement("td");
     tdMetric.innerHTML = `<strong>${row.metric}</strong>`;
     const tdA = document.createElement("td");
@@ -1520,6 +1498,118 @@ function renderScoreboard(gameA, gameB) {
   });
 }
 
+function setCompareSportFilter(sport) {
+  compareSelectedSport = sport || "all";
+  if (elements.compareSportSelect) elements.compareSportSelect.value = compareSelectedSport;
+  if (elements.compareClearSportBtn) elements.compareClearSportBtn.hidden = compareSelectedSport === "all";
+  const gameA = getEditionByYear(compareYearA);
+  const gameB = getEditionByYear(compareYearB);
+  if (!gameA || !gameB) return;
+  renderCompareSportsDiff(gameA, gameB);
+  renderCompareTapestry(gameA, gameB, compareTapestryHighlight);
+  renderCompareSwarm(gameA, gameB);
+}
+
+function renderCompareSportsDiff(gameA, gameB) {
+  if (!elements.compareSportsDiffBody || !gameA || !gameB) return;
+  const womenA = new Set(Array.from(gameA.sports.entries()).filter(([, c]) => c.F > 0).map(([s]) => s));
+  const womenB = new Set(Array.from(gameB.sports.entries()).filter(([, c]) => c.F > 0).map(([s]) => s));
+  const allContested = Array.from(new Set([...gameA.sports.keys(), ...gameB.sports.keys()])).sort((a, b) => a.localeCompare(b));
+
+  if (compareSelectedSport !== "all" && !allContested.includes(compareSelectedSport)) {
+    compareSelectedSport = "all";
+  }
+
+  if (elements.compareSportSelect) {
+    elements.compareSportSelect.replaceChildren();
+    const allOpt = document.createElement("option");
+    allOpt.value = "all";
+    allOpt.textContent = `All sports (${allContested.length})`;
+    elements.compareSportSelect.appendChild(allOpt);
+    allContested.forEach((sport) => {
+      const opt = document.createElement("option");
+      opt.value = sport;
+      opt.textContent = sport;
+      elements.compareSportSelect.appendChild(opt);
+    });
+    elements.compareSportSelect.value = compareSelectedSport;
+  }
+  if (elements.compareClearSportBtn) {
+    elements.compareClearSportBtn.hidden = compareSelectedSport === "all";
+  }
+
+  const newlyAdded = Array.from(womenB).filter((s) => !womenA.has(s)).sort((a, b) => a.localeCompare(b));
+  const retained = Array.from(womenB).filter((s) => womenA.has(s)).sort((a, b) => a.localeCompare(b));
+
+  if (elements.compareSportsDiffSubtitle) {
+    elements.compareSportsDiffSubtitle.textContent = newlyAdded.length
+      ? `${gameB.year} ${gameB.city} featured ${womenB.size} women’s sports vs. ${womenA.size} in ${gameA.year} (+${newlyAdded.length} unlocked). Click a sport pill to filter Medal Totals & Swarm.`
+      : `${gameB.year} ${gameB.city} featured ${womenB.size} women’s sports vs. ${womenA.size} in ${gameA.year}. Click a sport pill to filter Medal Totals & Swarm.`;
+  }
+
+  elements.compareSportsDiffBody.replaceChildren();
+
+  const summaryRow = document.createElement("div");
+  summaryRow.className = "sports-diff-pills";
+
+  const makeChip = (sport, badgeKind) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const isActive = compareSelectedSport === sport;
+    btn.className = `diff-sport-chip ${badgeKind}${isActive ? " active" : ""}`;
+    btn.setAttribute("aria-pressed", String(isActive));
+    const countB = gameB.sports.get(sport)?.F || 0;
+    const countA = gameA.sports.get(sport)?.F || 0;
+    btn.dataset.tip = `${sport} · Women’s entries: ${formatNumber(countA)} (${gameA.year}) → ${formatNumber(countB)} (${gameB.year}) · Click to filter charts`;
+    btn.innerHTML = `<span>${sportIcons[sport] || "🎽"}</span><strong></strong>`;
+    btn.querySelector("strong").textContent = sport;
+    btn.addEventListener("click", () => {
+      setCompareSportFilter(compareSelectedSport === sport ? "all" : sport);
+    });
+    return btn;
+  };
+
+  if (newlyAdded.length) {
+    const groupLabel = document.createElement("span");
+    groupLabel.className = "diff-group-label unlocked";
+    groupLabel.textContent = `Unlocked in ${gameB.year} (+${newlyAdded.length}):`;
+    summaryRow.appendChild(groupLabel);
+    newlyAdded.forEach((sport) => summaryRow.appendChild(makeChip(sport, "unlocked")));
+  }
+
+  if (retained.length) {
+    if (compareShowShared || !newlyAdded.length) {
+      const groupLabel = document.createElement("span");
+      groupLabel.className = "diff-group-label shared";
+      groupLabel.textContent = `Also in ${gameA.year} (${retained.length}):`;
+      summaryRow.appendChild(groupLabel);
+      retained.forEach((sport) => summaryRow.appendChild(makeChip(sport, "shared")));
+    }
+    if (newlyAdded.length) {
+      const toggleShared = document.createElement("button");
+      toggleShared.type = "button";
+      toggleShared.className = "toggle-shared-btn";
+      toggleShared.textContent = compareShowShared
+        ? `Hide shared sports (${retained.length})`
+        : `+ Show ${retained.length} shared sports`;
+      toggleShared.addEventListener("click", () => {
+        compareShowShared = !compareShowShared;
+        renderCompareSportsDiff(gameA, gameB);
+      });
+      summaryRow.appendChild(toggleShared);
+    }
+  }
+
+  if (!newlyAdded.length && !retained.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = `Neither ${gameA.year} nor ${gameB.year} included women’s events.`;
+    elements.compareSportsDiffBody.appendChild(empty);
+  } else {
+    elements.compareSportsDiffBody.appendChild(summaryRow);
+  }
+}
+
 function renderComparison() {
   if (!elements.compareView) return;
   const gameA = getEditionByYear(compareYearA);
@@ -1530,12 +1620,12 @@ function renderComparison() {
   if (elements.summaryEraA) {
     const totalA = gameA.entries.F + gameA.entries.M;
     const shareA = totalA ? ((gameA.entries.F / totalA) * 100).toFixed(1) : "0.0";
-    elements.summaryEraA.innerHTML = `<span><strong>${formatNumber(totalA)}</strong> medals won (${shareA}% by women)</span> · <span><strong>${gameA.sports.size}</strong> sports</span> · <span><strong>${gameA.countries.size}</strong> medal nations</span>`;
+    elements.summaryEraA.innerHTML = `<span><strong>${formatNumber(totalA)}</strong> entries (${shareA}% women)</span> · <span><strong>${gameA.sports.size}</strong> sports</span> · <span><strong>${gameA.countries.size}</strong> medal nations</span>`;
   }
   if (elements.summaryEraB) {
     const totalB = gameB.entries.F + gameB.entries.M;
     const shareB = totalB ? ((gameB.entries.F / totalB) * 100).toFixed(1) : "0.0";
-    elements.summaryEraB.innerHTML = `<span><strong>${formatNumber(totalB)}</strong> medals won (${shareB}% by women)</span> · <span><strong>${gameB.sports.size}</strong> sports</span> · <span><strong>${gameB.countries.size}</strong> medal nations</span>`;
+    elements.summaryEraB.innerHTML = `<span><strong>${formatNumber(totalB)}</strong> entries (${shareB}% women)</span> · <span><strong>${gameB.sports.size}</strong> sports</span> · <span><strong>${gameB.countries.size}</strong> medal nations</span>`;
   }
 
   // 2. Statistical deltas for Hero Delta Banner
@@ -1555,33 +1645,26 @@ function renderComparison() {
   const nationsB_F = Array.from(gameB.countries.values()).filter((c) => (c.F.Gold + c.F.Silver + c.F.Bronze) > 0).length;
   const diffNations = nationsB_F - nationsA_F;
 
-  if (elements.deltaShare) elements.deltaShare.textContent = `${diffShare >= 0 ? "+" : ""}${diffShare.toFixed(1)}%`;
-  if (elements.deltaShareSub) elements.deltaShareSub.textContent = `${shareA.toFixed(1)}% → ${shareB.toFixed(1)}%`;
-
-  if (elements.deltaEntries) elements.deltaEntries.textContent = `${diffEntries >= 0 ? "+" : ""}${formatNumber(diffEntries)}`;
-  if (elements.deltaEntriesSub) elements.deltaEntriesSub.textContent = `${formatNumber(gameA.entries.F)} → ${formatNumber(gameB.entries.F)}`;
-
-  if (elements.deltaSports) elements.deltaSports.textContent = `${diffSports >= 0 ? "+" : ""}${diffSports}`;
-  if (elements.deltaSportsSub) elements.deltaSportsSub.textContent = `${sportsA_F} → ${sportsB_F}`;
-
-  if (elements.deltaNations) elements.deltaNations.textContent = `${diffNations >= 0 ? "+" : ""}${diffNations}`;
-  if (elements.deltaNationsSub) elements.deltaNationsSub.textContent = `${nationsA_F} → ${nationsB_F}`;
-
   const spanYears = Math.abs(gameB.year - gameA.year);
+  const diffPts = `${diffShare >= 0 ? "+" : ""}${diffShare.toFixed(1)} pts`;
+  const diffEntStr = `${diffEntries >= 0 ? "+" : ""}${formatNumber(diffEntries)}`;
+  const diffSpStr = `${diffSports >= 0 ? "+" : ""}${diffSports}`;
   if (elements.deltaHeadline) {
-    elements.deltaHeadline.textContent = `From ${shareA.toFixed(1)}% to ${shareB.toFixed(1)}%: How the Field Transformed Across ${spanYears} Years`;
+    elements.deltaHeadline.textContent = gameA.year === gameB.year
+      ? `${gameA.city} ${gameA.year}: ${shareA.toFixed(1)}% of athlete entries were women`
+      : `${gameA.city} ${gameA.year} vs. ${gameB.city} ${gameB.year} (${spanYears} years apart)`;
   }
   if (elements.deltaNarrative) {
-    elements.deltaNarrative.textContent = `Between ${gameA.city} ${gameA.year} and ${gameB.city} ${gameB.year}, female athlete participation shifted by ${diffShare >= 0 ? "+" : ""}${diffShare.toFixed(1)} percentage points, with women’s events expanding into ${diffSports >= 0 ? "+" : ""}${diffSports} additional sports.`;
+    if (gameA.year === gameB.year) {
+      elements.deltaNarrative.textContent = `Baseline view with ${formatNumber(gameA.entries.F)} women’s entries across ${sportsA_F} sports (${nationsA_F} medal-winning nations). Select a second year to see full differences below.`;
+    } else {
+      const shareVerb = diffShare >= 0 ? "rose" : "shifted";
+      elements.deltaNarrative.textContent = `Women’s entry share ${shareVerb} from ${shareA.toFixed(1)}% to ${shareB.toFixed(1)}% (${diffPts}), with ${diffEntStr} athlete entries (${formatNumber(gameA.entries.F)} → ${formatNumber(gameB.entries.F)}), ${diffSpStr} women’s sports (${sportsA_F} → ${sportsB_F}), and ${nationsA_F} → ${nationsB_F} nations earning women’s medals. Full breakdown in the Scoreboard below.`;
+    }
   }
 
   // 3. Render comparative visualizations
-  const btnA = document.getElementById("flameViewBtnA");
-  if (btnA) btnA.textContent = `${gameA.year}`;
-  const btnB = document.getElementById("flameViewBtnB");
-  if (btnB) btnB.textContent = `${gameB.year}`;
-
-  renderCompareFlame(gameA, gameB, compareFlameGender);
+  renderCompareSportsDiff(gameA, gameB);
   renderCompareTapestry(gameA, gameB, compareTapestryHighlight);
   renderCompareSwarm(gameA, gameB);
   renderScoreboard(gameA, gameB);
@@ -1640,38 +1723,57 @@ function initializeControls() {
       button.addEventListener("click", () => changeSeason(button.dataset.season));
     });
     if (elements.editionRange) elements.editionRange.addEventListener("input", () => selectEdition(Number(elements.editionRange.value)));
+    if (elements.milestoneSelect) {
+      elements.milestoneSelect.addEventListener("change", () => {
+        changeSeason("Summer", Number(elements.milestoneSelect.value));
+      });
+    }
+    if (elements.prevMilestoneBtn) {
+      elements.prevMilestoneBtn.addEventListener("click", () => {
+        const game = getCurrentGame();
+        if (!game) return;
+        const idx = getActiveMilestoneIndex(game.year);
+        if (idx > 0) changeSeason("Summer", historicalMilestones[idx - 1].year);
+      });
+    }
+    if (elements.nextMilestoneBtn) {
+      elements.nextMilestoneBtn.addEventListener("click", () => {
+        const game = getCurrentGame();
+        if (!game) return;
+        const idx = getActiveMilestoneIndex(game.year);
+        if (idx < historicalMilestones.length - 1) changeSeason("Summer", historicalMilestones[idx + 1].year);
+      });
+    }
     if (elements.womenProgressToggle) {
       elements.womenProgressToggle.addEventListener("change", () => {
         tapestryWomenFocused = elements.womenProgressToggle.checked;
         renderTapestry(getCurrentGame());
       });
     }
-    document.querySelectorAll("[data-flame-gender]").forEach((button) => {
+    if (elements.clearSportFilterBtn) {
+      elements.clearSportFilterBtn.addEventListener("click", () => {
+        if (selectedSport) toggleSportFilter(selectedSport);
+      });
+    }
+    document.querySelectorAll("[data-sport-visibility]").forEach((button) => {
       button.addEventListener("click", () => {
-        flameGender = button.dataset.flameGender;
-        setPressedButton(button, "[data-flame-gender]");
-        renderFlame(getCurrentGame());
+        sportVisibility = button.dataset.sportVisibility;
+        setPressedButton(button, "[data-sport-visibility]");
+        renderSportGrid(getCurrentGame());
       });
     });
-    document.querySelectorAll("[data-map-gender]").forEach((button) => {
+    document.querySelectorAll("[data-nations-view]").forEach((button) => {
       button.addEventListener("click", () => {
-        cartogramGender = button.dataset.mapGender;
-        setPressedButton(button, "[data-map-gender]");
-        renderCartogram(getCurrentGame());
+        nationsView = button.dataset.nationsView;
+        setPressedButton(button, "[data-nations-view]");
+        renderNations(getCurrentGame());
       });
     });
-    document.querySelectorAll("[data-medal-gender]").forEach((button) => {
+    document.querySelectorAll("[data-nations-gender]").forEach((button) => {
       button.addEventListener("click", () => {
-        medalGender = button.dataset.medalGender;
-        setPressedButton(button, "[data-medal-gender]");
-        renderMedals(getCurrentGame());
-      });
-    });
-    document.querySelectorAll("[data-medal-scope]").forEach((button) => {
-      button.addEventListener("click", () => {
-        medalScope = button.dataset.medalScope;
-        setPressedButton(button, "[data-medal-scope]");
-        renderMedals(getCurrentGame());
+        nationsGender = button.dataset.nationsGender;
+        setPressedButton(button, "[data-nations-gender]");
+        renderNations(getCurrentGame());
       });
     });
     document.querySelectorAll("[data-chart-scope]").forEach((button) => {
@@ -1681,9 +1783,8 @@ function initializeControls() {
         setPressedButton(button, `[data-chart-scope="${chart}"]`);
         const game = getCurrentGame();
         if (chart === "tapestry") renderTapestry(game);
-        else if (chart === "flame") renderFlame(game);
         else if (chart === "swarm") renderSwarm(game);
-        else if (chart === "cartogram") renderCartogram(game);
+        else if (chart === "nations") renderNations(game);
       });
     });
   }
@@ -1731,16 +1832,17 @@ function initializeControls() {
       });
     });
 
-    // Comparative Flame Gender Filter
-    document.querySelectorAll("[data-compare-flame-gender]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        compareFlameGender = btn.dataset.compareFlameGender;
-        setPressedButton(btn, "[data-compare-flame-gender]");
-        const gameA = getEditionByYear(compareYearA);
-        const gameB = getEditionByYear(compareYearB);
-        renderCompareFlame(gameA, gameB, compareFlameGender);
+    // Comparative Sport Filter Dropdown & Clear Button
+    if (elements.compareSportSelect) {
+      elements.compareSportSelect.addEventListener("change", () => {
+        setCompareSportFilter(elements.compareSportSelect.value);
       });
-    });
+    }
+    if (elements.compareClearSportBtn) {
+      elements.compareClearSportBtn.addEventListener("click", () => {
+        setCompareSportFilter("all");
+      });
+    }
 
     // Comparative Tapestry / Medal Totals Highlight Toggle
     if (elements.compareTapestryToggle) {
@@ -1752,16 +1854,6 @@ function initializeControls() {
         renderCompareTapestry(gameA, gameB, compareTapestryHighlight);
       });
     }
-
-    // Comparative Flame View Toggle (Both / Era A / Era B)
-    document.querySelectorAll("[data-flame-view]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const view = btn.dataset.flameView;
-        setPressedButton(btn, "[data-flame-view]");
-        const stack = document.getElementById("compareFlameStack");
-        if (stack) stack.dataset.activeView = view;
-      });
-    });
 
     // Comparative Swarm Layout Toggle (Stacked / Side-by-side)
     document.querySelectorAll("[data-swarm-layout]").forEach((btn) => {
@@ -1781,24 +1873,158 @@ function initializeControls() {
 
 function setVisualizationControlsDisabled(disabled) {
   document.querySelectorAll(
-    "#editionRange, #playButton, #womenProgressToggle, .season-button, [data-flame-gender], [data-map-gender], [data-medal-gender], [data-medal-scope], [data-chart-scope], .compare-select, .preset-chip, [data-compare-flame-gender], [data-flame-view], [data-swarm-layout], #compareTapestryToggle"
+    "#editionRange, #playButton, #milestoneSelect, #prevMilestoneBtn, #nextMilestoneBtn, #womenProgressToggle, #clearSportFilterBtn, [data-sport-visibility], [data-nations-view], [data-nations-gender], [data-chart-scope], .compare-select, #compareSportSelect, .preset-chip, #compareClearSportBtn, [data-swarm-layout], #compareTapestryToggle"
   ).forEach((control) => { control.disabled = disabled; });
+}
+
+function hydratePreloadedDataset(raw) {
+  const games = new Map();
+  const allSports = new Set(raw.sports || []);
+  const allYears = { countries: new Map(), medals: [] };
+  const editions = (raw.editions || []).map((ed) => {
+    const sports = new Map(Object.entries(ed.sports || {}));
+    const countries = new Map(Object.entries(ed.countries || {}));
+    const medals = (ed.medals || []).map((m) => ({
+      athlete: m[0],
+      country: m[1],
+      noc: m[2],
+      sport: m[3],
+      event: m[4],
+      sex: m[5],
+      medal: m[6],
+      age: m[7],
+      year: ed.year
+    }));
+    medals.forEach((entry) => allYears.medals.push(entry));
+    countries.forEach((medalsObj, country) => {
+      if (!allYears.countries.has(country)) {
+        allYears.countries.set(country, {
+          F: { Gold: 0, Silver: 0, Bronze: 0 },
+          M: { Gold: 0, Silver: 0, Bronze: 0 }
+        });
+      }
+      const totals = allYears.countries.get(country);
+      ["F", "M"].forEach((sex) => {
+        medalTypes.forEach((type) => { totals[sex][type.key] += medalsObj[sex][type.key]; });
+      });
+    });
+    const gameObj = {
+      key: ed.key,
+      year: ed.year,
+      season: ed.season,
+      city: ed.city,
+      entries: ed.entries,
+      sports,
+      medals,
+      countries
+    };
+    games.set(ed.key, gameObj);
+    return gameObj;
+  });
+
+  const sports = Array.from(allSports).sort((a, b) => a.localeCompare(b));
+  const sportFirstWomenYear = new Map();
+  editions.forEach((game) => {
+    game.sports.forEach((counts, sport) => {
+      if (counts.F > 0 && !sportFirstWomenYear.has(sport)) {
+        sportFirstWomenYear.set(sport, game.year);
+      }
+    });
+  });
+
+  return {
+    games,
+    editions,
+    sports,
+    allYears,
+    sportFirstWomenYear,
+    recordCount: raw.recordCount || 0
+  };
+}
+
+const DATASET_CACHE_DB = "olympicsDashboardDB";
+const DATASET_CACHE_STORE = "datasets";
+const DATASET_CACHE_KEY = "summer_v21";
+
+function openDatasetCache() {
+  return new Promise((resolve) => {
+    if (!window.indexedDB) { resolve(null); return; }
+    try {
+      const req = window.indexedDB.open(DATASET_CACHE_DB, 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(DATASET_CACHE_STORE)) {
+          req.result.createObjectStore(DATASET_CACHE_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch (e) { resolve(null); }
+  });
+}
+
+async function readCachedDataset() {
+  const db = await openDatasetCache();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(DATASET_CACHE_STORE, "readonly");
+      const req = tx.objectStore(DATASET_CACHE_STORE).get(DATASET_CACHE_KEY);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    } catch (e) { resolve(null); }
+  });
+}
+
+async function writeCachedDataset(payload) {
+  const db = await openDatasetCache();
+  if (!db) return;
+  try {
+    const tx = db.transaction(DATASET_CACHE_STORE, "readwrite");
+    tx.objectStore(DATASET_CACHE_STORE).put(payload, DATASET_CACHE_KEY);
+  } catch (e) {}
+}
+
+function dehydrateDataset(data) {
+  return {
+    recordCount: data.recordCount,
+    sports: data.sports,
+    editions: data.editions.map((ed) => ({
+      key: ed.key,
+      year: ed.year,
+      season: ed.season,
+      city: ed.city,
+      entries: ed.entries,
+      sports: Object.fromEntries(ed.sports),
+      countries: Object.fromEntries(ed.countries),
+      medals: ed.medals.map((m) => [m.athlete, m.country, m.noc, m.sport, m.event, m.sex, m.medal, m.age])
+    }))
+  };
 }
 
 async function loadData() {
   setVisualizationControlsDisabled(true);
   try {
+    if (window.PRELOADED_OLYMPICS_DATA) {
+      await initializeDataset(null, window.PRELOADED_OLYMPICS_DATA);
+      return;
+    }
+    const cached = await readCachedDataset();
+    if (cached) {
+      await initializeDataset(null, cached);
+      return;
+    }
     const response = await fetch("cleaned_athlete_events.csv");
     if (!response.ok) throw new Error(`Dataset request failed (${response.status}).`);
-    await initializeDataset(await response.text());
+    await initializeDataset(await response.text(), null);
+    if (gamesData) writeCachedDataset(dehydrateDataset(gamesData));
   } catch (error) {
     if (elements.dataStatus) elements.dataStatus.textContent = `Unable to load Olympic data automatically: ${error.message}`;
     console.error(error);
   }
 }
 
-async function initializeDataset(csvText) {
-  gamesData = readDataset(csvText);
+async function initializeDataset(csvText, preloadedRaw) {
+  gamesData = preloadedRaw ? hydratePreloadedDataset(preloadedRaw) : readDataset(csvText);
   seasonEditions = gamesData.editions;
   initializeControls();
 
