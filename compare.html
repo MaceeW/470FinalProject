@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Year Comparison</title>
+  <meta name="description" content="Compare two distinct Olympic years across participation, podium representation, sport networks, and athlete anatomy.">
+  <link rel="stylesheet" href="styles.css?v=18">
+  <script src="script.js?v=18" defer></script>
+</head>
+<body class="dashboard-body">
+
+  <!-- TOP HERO BANNER -->
+  <header class="top-hero-banner">
+    <img src="images/hero_banner_cropped.jpg" alt="Olympic athletes: Usain Bolt, Michael Phelps swimming through the Olympic rings, and Simone Biles">
+  </header>
+
+  <!-- SUBHEADER / NAVIGATION BAR -->
+  <nav class="dashboard-nav" aria-label="Dashboard controls">
+    <div class="nav-center">
+      <div class="rings rings-header" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i>
+      </div>
+    </div>
+
+    <div class="nav-right">
+      <div class="nav-tab-group" role="navigation" aria-label="View selection">
+        <a href="index.html" class="nav-tab-btn" id="tabExplorerBtn">
+          Timeline Explorer
+        </a>
+        <a href="compare.html" class="nav-tab-btn active" id="tabCompareBtn" aria-current="page">
+          Year Comparison
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- COMPARISON PAGE: THE ERA SHIFT -->
+  <main class="dashboard-container view-compare" id="compareView">
+    
+    <!-- TOP CONTROLLER: DUAL ERA SELECTORS, PRESETS & HERO DELTA BANNER -->
+    <section class="dashboard-card compare-hero-card">
+      <div class="compare-header-row">
+        <div>
+          <h2 class="compare-main-title">Head-to-Head Comparison</h2>
+          <p class="compare-main-subtitle">Contrast two distinct Olympic years across participation, podium representation, sport networks, and athlete anatomy.</p>
+        </div>
+        <div class="compare-presets-wrap">
+          <span class="presets-label">Historic Turning Points:</span>
+          <div class="compare-presets-group" role="group" aria-label="Historic comparison presets">
+            <button type="button" class="preset-chip active" data-era-a="1900" data-era-b="2016">1900 Paris vs 2016 Rio</button>
+            <button type="button" class="preset-chip" data-era-a="1928" data-era-b="2016">1928 Amsterdam vs 2016 Rio</button>
+            <button type="button" class="preset-chip" data-era-a="1972" data-era-b="2016">1972 Munich vs 2016 Rio</button>
+            <button type="button" class="preset-chip" data-era-a="1896" data-era-b="2016">1896 Athens vs 2016 Rio</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- DUAL SELECTOR BOXES -->
+      <div class="compare-selectors-grid">
+        <div class="compare-selector-box box-era-a">
+          <div class="selector-header">
+            <span class="era-tag tag-a">Year A · Baseline</span>
+            <select id="compareSelectA" class="compare-select" aria-label="Select first Olympic year"></select>
+          </div>
+          <div class="era-quick-summary" id="summaryEraA"></div>
+        </div>
+
+        <div class="compare" aria-hidden="true">
+          <span>vs</span>
+        </div>
+
+        <div class="compare-selector-box box-era-b">
+          <div class="selector-header">
+            <span class="era-tag tag-b">Year B · Contrast</span>
+            <select id="compareSelectB" class="compare-select" aria-label="Select second Olympic year"></select>
+          </div>
+          <div class="era-quick-summary" id="summaryEraB"></div>
+        </div>
+      </div>
+
+      <!-- THE HERO DELTA BANNER -->
+      <div class="hero-delta-banner" id="heroDeltaBanner">
+        <div class="delta-headline-wrap">
+          <h3 class="delta-headline" id="deltaHeadline">Loading comparison…</h3>
+          <p class="delta-narrative" id="deltaNarrative"></p>
+        </div>
+        <div class="delta-metrics-grid">
+          <div class="delta-card">
+            <span class="delta-label">Women’s Share of Medals Won</span>
+            <strong class="delta-value" id="deltaShare">+0.0%</strong>
+            <span class="delta-sub" id="deltaShareSub">0.0% → 0.0%</span>
+          </div>
+          <div class="delta-card">
+            <span class="delta-label">Women’s Medals Won</span>
+            <strong class="delta-value" id="deltaEntries">+0</strong>
+            <span class="delta-sub" id="deltaEntriesSub">0 → 0</span>
+          </div>
+          <div class="delta-card">
+            <span class="delta-label">Women’s Sports</span>
+            <strong class="delta-value" id="deltaSports">+0</strong>
+            <span class="delta-sub" id="deltaSportsSub">0 → 0</span>
+          </div>
+          <div class="delta-card">
+            <span class="delta-label">Nations with Women</span>
+            <strong class="delta-value" id="deltaNations">+0</strong>
+            <span class="delta-sub" id="deltaNationsSub">0 → 0</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAIN COMPARISON GRID: LEFT FLAME COLUMN + RIGHT DATA MODULES -->
+    <div class="compare-main-layout">
+
+      <!-- LEFT COLUMN: DUAL OLYMPIC FLAME BURSTS (Network Migration Diff) -->
+      <aside class="compare-col-left" aria-label="Dual Olympic Flame Burst comparison">
+        <section class="dashboard-card compare-flame-card">
+          <div class="card-toolbar compare-flame-toolbar">
+            <div>
+              <h2 class="card-title">Olympic Flame Burst</h2>
+              <p class="card-subtitle">Country-to-sport medal connection shifts</p>
+            </div>
+            <div class="compare-flame-controls">
+              <div class="gender-filter" role="group" aria-label="Filter comparative flame ribbons by gender">
+                <button type="button" class="filter-button active" data-compare-flame-gender="all" aria-pressed="true">All</button>
+                <button type="button" class="filter-button" data-compare-flame-gender="F" aria-pressed="false">Women</button>
+                <button type="button" class="filter-button" data-compare-flame-gender="M" aria-pressed="false">Men</button>
+              </div>
+              <div class="scope-switch" role="group" aria-label="Toggle flame view mode">
+                <button type="button" class="filter-button active" data-flame-view="both" aria-pressed="true">Both</button>
+                <button type="button" class="filter-button" data-flame-view="a" aria-pressed="false" id="flameViewBtnA">Year A</button>
+                <button type="button" class="filter-button" data-flame-view="b" aria-pressed="false" id="flameViewBtnB">Year B</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="compare-flame-stack" id="compareFlameStack" data-active-view="both">
+            <div class="compare-flame-subcard" id="flameWrapA">
+              <div class="compare-flame-subhead">
+                <span class="era-tag tag-a">Year A</span>
+                <h3 class="compare-col-heading" id="compareFlameTitleA">Year A</h3>
+              </div>
+              <div class="svg-chart flame-chart compare-flame-box" id="compareFlameA"></div>
+            </div>
+
+            <div class="compare-flame-subcard" id="flameWrapB">
+              <div class="compare-flame-subhead">
+                <span class="era-tag tag-b">Year B</span>
+                <h3 class="compare-col-heading" id="compareFlameTitleB">Year B</h3>
+              </div>
+              <div class="svg-chart flame-chart compare-flame-box" id="compareFlameB"></div>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- RIGHT COLUMN: ANALYTICAL COMPARISON MODULES -->
+      <div class="compare-col-right">
+
+        <!-- MODULE 1: COMPARATIVE MEDAL TOTALS -->
+        <section class="dashboard-card compare-card-tapestry" aria-labelledby="comp-tapestry-heading">
+          <div class="card-toolbar">
+            <div>
+              <h2 class="card-title" id="comp-tapestry-heading">Comparative Medal Totals</h2>
+              <p class="card-subtitle">Gold, silver, and bronze podium medal counts between the two selected years.</p>
+            </div>
+            <div class="card-toolbar-actions">
+              <div class="tapestry-controls-row">
+                <label class="switch-control">
+                  <input id="compareTapestryToggle" type="checkbox" checked>
+                  <span class="switch-track" aria-hidden="true"></span>
+                  <span>Highlight Women’s Medals</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="compare-tapestry-dual-grid">
+            <div class="compare-chart-col compare-medals-col">
+              <div class="compare-subhead-row">
+                <span class="era-tag tag-a">Year A</span>
+                <h3 class="compare-col-heading" id="compareTapestryTitleA">Year A</h3>
+              </div>
+              <div class="compare-medal-display" id="compareTapestryA"></div>
+              <p class="card-footnote compare-medal-note" id="compareTapestryNoteA"></p>
+            </div>
+            <div class="compare-chart-col compare-medals-col">
+              <div class="compare-subhead-row">
+                <span class="era-tag tag-b">Year B</span>
+                <h3 class="compare-col-heading" id="compareTapestryTitleB">Year B</h3>
+              </div>
+              <div class="compare-medal-display" id="compareTapestryB"></div>
+              <p class="card-footnote compare-medal-note" id="compareTapestryNoteB"></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 2: COMPARATIVE PEAK PERFORMANCE SWARM -->
+        <section class="dashboard-card compare-card-swarm" aria-labelledby="comp-swarm-heading">
+          <div class="card-toolbar">
+            <div>
+              <h2 class="card-title" id="comp-swarm-heading">Comparative Peak Performance Swarm</h2>
+              <p class="card-subtitle">Contrasting medalist age distributions and median peaks between years along the age axis.</p>
+            </div>
+            <div class="card-toolbar-actions">
+              <div class="scope-switch" role="group" aria-label="Toggle swarm comparison layout">
+                <button type="button" class="filter-button active" data-swarm-layout="stacked" aria-pressed="true">Stacked</button>
+                <button type="button" class="filter-button" data-swarm-layout="side" aria-pressed="false">Side-by-side</button>
+              </div>
+              <div class="medal-legend" aria-label="Medal types">
+                <span><i>🥇</i> Gold</span><span><i>🥈</i> Silver</span><span><i>🥉</i> Bronze</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="compare-swarm-container" id="compareSwarmContainer" data-layout="stacked">
+            <div class="compare-chart-col compare-swarm-col">
+              <div class="compare-subhead-row">
+                <span class="era-tag tag-a">Year A</span>
+                <h3 class="compare-col-heading" id="compareSwarmTitleA">Year A</h3>
+              </div>
+              <div class="svg-chart swarm-chart compare-swarm-box" id="compareSwarmA"></div>
+            </div>
+            <div class="compare-chart-col compare-swarm-col">
+              <div class="compare-subhead-row">
+                <span class="era-tag tag-b">Year B</span>
+                <h3 class="compare-col-heading" id="compareSwarmTitleB">Year B</h3>
+              </div>
+              <div class="svg-chart swarm-chart compare-swarm-box" id="compareSwarmB"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 3: HEAD-TO-HEAD SCOREBOARD -->
+        <section class="dashboard-card compare-card-scoreboard" aria-labelledby="comp-score-heading">
+          <div class="card-toolbar">
+            <div>
+              <h2 class="card-title" id="comp-score-heading">Head-to-Head Era Scoreboard</h2>
+              <p class="card-subtitle">Comprehensive breakdown across key athletic and participation metrics.</p>
+            </div>
+          </div>
+          <div class="scoreboard-table-wrap">
+            <table class="scoreboard-table" id="scoreboardTable">
+              <thead>
+                <tr>
+                  <th>Metric</th>
+                  <th id="scoreColA">Era A</th>
+                  <th id="scoreColB">Era B</th>
+                  <th>Net Difference</th>
+                </tr>
+              </thead>
+              <tbody id="scoreboardBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+      </div>
+    </div>
+
+  </main>
+
+  <div id="tooltip" class="tooltip" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
